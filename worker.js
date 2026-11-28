@@ -141,7 +141,8 @@ async function rafraichirJeton(env) {
     method: "POST", headers: entetes(), body: JSON.stringify({ refresh_token: cache.refresh }),
   });
   if (r.status !== 201) return connexion(env);
-  const res = await r.json();
+  const res = await r.json().catch(() => ({}));
+  if (!res.token) return connexion(env);
   cache.token = res.token;
   cache.exp = expirationJwt(res.token);
 }
@@ -154,8 +155,9 @@ async function appel(env, methode, chemin, donnees, essai = 0) {
     headers: entetes({ local: "false", Authorization: cache.token }),
     body: methode === "POST" ? JSON.stringify(donnees || {}) : undefined,
   });
-  if (r.status === 401 && essai === 0) {
-    cache.token = null;
+  // Jeton refusé (expiré, ou session fermée côté Micronova) : nouvelle connexion complète et on réessaie
+  if ((r.status === 401 || r.status === 403) && essai === 0) {
+    cache.token = null; cache.refresh = null;
     return appel(env, methode, chemin, donnees, 1);
   }
   if (r.status !== 200) throw new Error(`Micronova : ${chemin} a échoué (${r.status})`);
@@ -356,8 +358,8 @@ async function ecrireFichierDirect(env, nom, modifier, branche = "etat") {
   throw new Error(`GitHub ${nom} : ${dernier}`);
 }
 
-async function lireFichier(env, nom, defaut) {
-  const r = await github(env, `/contents/${nom}?ref=etat`);
+async function lireFichier(env, nom, defaut, branche = "etat") {
+  const r = await github(env, `/contents/${nom}${branche ? `?ref=${branche}` : ""}`);
   if (!r.ok) return defaut;
   try { return JSON.parse(b64dec((await r.json()).content)); } catch { return defaut; }
 }
@@ -477,6 +479,7 @@ async function traiter(request, env, ctx) {
   if (url.pathname === "/commande" && request.method === "POST") {
     const corps = await request.json().catch(() => ({}));
     const qui = corps.qui || "";
+    let minuterieFixee = null;
     const avant = await lireRegistres(env);
     const etatAvant = construireEtat(avant, "");
     let ev;
@@ -499,6 +502,29 @@ async function traiter(request, env, ctx) {
         const origine = qui ? `par ${qui}` : "manuel";
         ctx.waitUntil((allumer ? ouvrirChauffe(env, etatAvant.temperature, origine) : fermerChauffe(env, etatAvant.temperature, origine))
           .catch(e => console.log("chauffes", e.message)));
+        // Minuterie : allumage hors plage automatique, extinction programmée (30 min à 3 h)
+        const minutes = Math.round(Number(corps.minuterie));
+        if (allumer && Number.isFinite(minutes) && minutes >= 30 && minutes <= 180) {
+          minuterieFixee = { fin: Date.now() + minutes * 60000, minutes, qui, le: Date.now() };
+          // Consigne temporaire : appliquée pendant la minuterie, l'ancienne est remise à la fin
+          const c = Number(corps.consigne);
+          if (Number.isFinite(c) && c >= 7 && c <= 40 && avant.temp_air_set !== c) {
+            try {
+              if (Number(cache.registres.temp_air_set.offset) >= EEPROM_OFFSET) await reserverEeprom(env, 2);
+              await ecrire(env, { temp_air_set: c });
+              minuterieFixee.consigne = c; minuterieFixee.consigneAvant = avant.temp_air_set;
+            } catch (e) { console.log("consigne temporaire", e.message); minuterieFixee.erreurConsigne = e.message; }
+          }
+          await ecrireFichier(env, "minuterie.json", () => JSON.stringify(minuterieFixee)).catch(e => console.log("minuterie", e.message));
+          ev.texte = `Allumage manuel · extinction programmée à ${heureParis(minuterieFixee.fin)}${minuterieFixee.consigne ? ` · consigne ${fr(minuterieFixee.consigne)} °C pendant ${dureeTexte(minutes)}` : ""}`;
+        } else if (!allumer) {
+          const mt = await lireFichier(env, "minuterie.json", {}).catch(() => ({}));
+          if (mt.fin) {
+            await ecrireFichier(env, "minuterie.json", () => "{}").catch(e => console.log("minuterie", e.message));
+            await restaurerConsigne(env, mt);
+          }
+          minuterieFixee = {};
+        }
       }
     } else if (corps.action === "regler") {
       const demandees = corps.valeurs || {};
@@ -527,7 +553,50 @@ async function traiter(request, env, ctx) {
     try { apres = await lireRegistres(env); } catch { apres = avant; }
     const etat = construireEtat(apres, ev.texte);
     ctx.waitUntil(publier(env, etat, ev).catch(e => console.log("publication", e.message)));
-    return reponse({ ok: true, etat, evenement: ev });
+    return reponse({ ok: true, etat, evenement: ev, ...(minuterieFixee ? { minuterie: minuterieFixee } : {}) });
+  }
+
+  // ----- Réservoir du salon : « je viens de le remplir » -----
+  if (url.pathname === "/reservoir" && request.method === "POST") {
+    const corps = await request.json().catch(() => ({}));
+    const qui = String(corps.qui || "").slice(0, 40);
+    let res = null, doublon = false;
+    await ecrireFichier(env, "reservoir.json", ancien => {
+      const d = (() => { try { return JSON.parse(ancien || "{}"); } catch { return {}; } })();
+      d.recharges = d.recharges || [];
+      if (corps.action === "annuler") d.recharges.shift();
+      else if (corps.action === "supprimer") d.recharges = d.recharges.filter(x => x.le !== corps.le);
+      else {
+        // Heure fournie (remplissage oublié) : acceptée sur les 7 derniers jours, jamais dans le futur
+        const t = Date.parse(corps.le || ""), le = Number.isFinite(t) && t <= Date.now() + 60000 && t >= Date.now() - 7 * 864e5 ? new Date(Math.min(t, Date.now())).toISOString() : new Date().toISOString();
+        // Double appui : un remplissage « maintenant » à moins de 3 min du précédent est ignoré
+        const dernier = d.recharges[0] ? Date.parse(d.recharges[0].le) : 0;
+        if (!corps.le && Date.now() - dernier < 3 * 60000) { doublon = true; res = d; return null; }
+        d.recharges.unshift({ le, qui, ...(corps.le ? { corrige: true } : {}) }); delete d.coupe;
+      }
+      d.recharges.sort((a, b) => a.le < b.le ? 1 : -1);
+      d.recharges = d.recharges.slice(0, 60);
+      res = d; return JSON.stringify(d);
+    });
+    if (!corps.action && !doublon) {
+      const ev = evenement("releve", corps.le ? `Réservoir du salon rempli (noté après coup : ${heureParis(Math.min(Date.parse(corps.le) || Date.now(), Date.now()))})` : "Réservoir du salon rempli", qui);
+      ctx.waitUntil(publier(env, null, ev).catch(e => console.log("historique", e.message)));
+    }
+    return reponse({ ok: true, reservoir: res });
+  }
+
+  // ----- Minuterie : annuler l'extinction programmée -----
+  if (url.pathname === "/minuterie" && request.method === "POST") {
+    const corps = await request.json().catch(() => ({}));
+    if (corps.action !== "annuler") return reponse({ erreur: "Action inconnue" }, 400);
+    const actuelle = await lireFichier(env, "minuterie.json", {});
+    await ecrireFichier(env, "minuterie.json", () => "{}");
+    if (actuelle.fin) {
+      const remise = await restaurerConsigne(env, actuelle);
+      const ev = evenement("reglages", `Extinction programmée de ${heureParis(actuelle.fin)} annulée${remise ? ` · consigne remise à ${fr(actuelle.consigneAvant)} °C` : ""}`, String(corps.qui || "").slice(0, 40));
+      ctx.waitUntil(publier(env, null, ev).catch(e => console.log("historique", e.message)));
+    }
+    return reponse({ ok: true, minuterie: {} });
   }
 
   // ----- Granulés : achats, sacs brûlés, entretiens (fichier granules.json, branche principale) -----
@@ -542,6 +611,8 @@ async function traiter(request, env, ctx) {
       return JSON.stringify(resultat, null, 1);
     }, null);
     if (erreur) return reponse({ erreur }, 400);
+    if (corps.op === "ajouter" && corps.liste === "brulages" && (corps.element || {}).poele === "salon")
+      await ecrireFichier(env, "reservoir.json", a => { try { const x = JSON.parse(a || "{}"); if (!x.coupe) return null; delete x.coupe; return JSON.stringify(x); } catch { return null; } }).catch(() => {});
     return reponse({ ok: true, donnees: resultat });
   }
 
@@ -587,7 +658,9 @@ async function traiter(request, env, ctx) {
           endpoint: ab.endpoint, keys: { p256dh: ab.keys.p256dh, auth: ab.keys.auth },
           qui: String(corps.qui || "").slice(0, 40),
           prefs: { marche: corps.prefs?.marche !== false, alarmes: corps.prefs?.alarmes !== false, reglages: corps.prefs?.reglages !== false,
-            tempBasse: seuilTemp(corps.prefs?.tempBasse), tempHaute: seuilTemp(corps.prefs?.tempHaute) },
+            tempBasse: seuilTemp(corps.prefs?.tempBasse), tempHaute: seuilTemp(corps.prefs?.tempHaute),
+            reservoir: corps.prefs?.reservoir !== false, entretien: corps.prefs?.entretien !== false,
+            stock: corps.prefs?.stock !== false, bilan: corps.prefs?.bilan !== false },
         });
         return JSON.stringify(p);
       });
@@ -751,6 +824,36 @@ async function alertesTemperature(p, etat, avant) {
   return { memo, modifies: morts.length > 0 };
 }
 
+/** Remet la consigne d'avant la minuterie (si une consigne temporaire avait été appliquée) */
+async function restaurerConsigne(env, mt) {
+  if (!mt || mt.consigneAvant === undefined || mt.consigneAvant === null) return false;
+  try {
+    if (!cache.registres) await preparer(env);
+    await ecrire(env, { temp_air_set: mt.consigneAvant });   // compteur EEPROM déjà réservé à l'allumage
+    return true;
+  } catch (e) { console.log("restauration consigne", e.message); return false; }
+}
+const heureParis = ms => new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms)).replace(":", "h");
+const dureeTexte = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? " " + String(m % 60).padStart(2, "0") : ""}`;
+
+/** Diagnostic des coupures : on garde la raison de chaque échec pour savoir qui ne répondait pas */
+function causeCourte(m) {
+  if (/n'a pas répondu/.test(m)) return "module";
+  if (/identifiants|enregistrement refusé|\((401|403)\)/.test(m)) return "connexion";
+  if (/\((5\d\d)\)/.test(m)) return "cloud";
+  if (/fetch|network|timed out|timeout|ECONN|abort/i.test(m)) return "reseau";
+  return "autre:" + m.slice(0, 60);
+}
+function expliquerCauses(causes = []) {
+  const c = causes.length ? causes : ["inconnue"];
+  const n = k => c.filter(x => x === k).length;
+  if (n("module") >= c.length / 2) return "le cloud Micronova répondait, mais pas le module Wi-Fi du poêle";
+  if (n("cloud") >= c.length / 2) return "le cloud Micronova était en panne ou en maintenance (erreur serveur)";
+  if (n("connexion") >= c.length / 2) return "Micronova refusait la connexion du relais";
+  if (n("reseau") >= c.length / 2) return "le serveur Micronova ne répondait pas du tout";
+  return "inconnue (" + c.join(", ") + ")";
+}
+
 const fmtTemp = t => (t !== null && t !== undefined ? ` · ${String(t).replace(".", ",")} °C` : "");
 
 // ============================================================
@@ -860,7 +963,22 @@ async function origineChangement(env, type) {
 //  Mode automatique (thermostat), exécuté toutes les 5 minutes
 //  Réglages : variables du dépôt GitHub (modifiées depuis l'appli)
 // ============================================================
-const DEFAUTS_AUTO = { TEMP_MIN: "18", TEMP_MAX: "20", HEURE_DEBUT: "06:30", HEURE_FIN: "22:00", AUTO: "on" };
+const DEFAUTS_AUTO = { TEMP_MIN: "18", TEMP_MAX: "20", HEURE_DEBUT: "06:30", HEURE_FIN: "22:00", AUTO: "on",
+  HEURE_DEBUT_WE: "-", HEURE_FIN_WE: "-", ABSENCE_FIN: "-", HORS_GEL: "12" };
+const heureValide = h => /^\d\d:\d\d$/.test(String(h || ""));
+/** Date, jour de la semaine et heure à Paris */
+function maintenantParis() {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" }).formatToParts(new Date()).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hm: `${p.hour}:${p.minute}`, heure: Number(p.hour), minute: Number(p.minute),
+    jour: Number(p.day), weekEnd: /^(sam|dim)/i.test(p.weekday) };
+}
+/** Plage du jour : celle du week-end le samedi et le dimanche si elle est réglée */
+function plageDuJour(r, weekEnd) {
+  return weekEnd && heureValide(r.HEURE_DEBUT_WE) && heureValide(r.HEURE_FIN_WE)
+    ? { debut: r.HEURE_DEBUT_WE, fin: r.HEURE_FIN_WE, we: true } : { debut: r.HEURE_DEBUT, fin: r.HEURE_FIN, we: false };
+}
+const absenceActive = (r, date) => /^\d{4}-\d\d-\d\d$/.test(r.ABSENCE_FIN || "") && date <= r.ABSENCE_FIN;
 const enMinutes = hhmm => { const [h, m] = String(hhmm).split(":").map(Number); return h * 60 + m; };
 const nombre = x => parseFloat(String(x).replace(",", "."));
 const fr = x => String(x).replace(".", ",");
@@ -881,23 +999,197 @@ async function thermostatAuto(env, etat) {
   const st = Number(etat.statut);
   const enMarche = [4, 5, 7].includes(st);             // Work, Brazier Clean, Stand-by
   const eteint = st === 0;                             // OFF (pas pendant l'allumage ni le nettoyage final)
-  const hm = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
-  const maintenant = enMinutes(hm), debut = enMinutes(r.HEURE_DEBUT), fin = enMinutes(r.HEURE_FIN);
+  const P = maintenantParis(), pl = plageDuJour(r, P.weekEnd);
+  const maintenant = enMinutes(P.hm), debut = enMinutes(pl.debut), fin = enMinutes(pl.fin);
   const min = nombre(r.TEMP_MIN), max = nombre(r.TEMP_MAX), temp = etat.temperature;
   let action = null;
 
-  if (maintenant >= fin && maintenant < fin + 10) {
-    if (enMarche) action = { allumer: false, raison: `fin de plage ${r.HEURE_FIN}` };
+  if (absenceActive(r, P.date)) {
+    // Mode absence : plus de plage horaire, seulement le hors-gel
+    const hg = nombre(r.HORS_GEL) || 12;
+    if (temp !== null && temp !== undefined) {
+      if (temp < hg && eteint) action = { allumer: true, raison: `hors-gel, ${fr(temp)} °C < ${fr(hg)} °C`, absence: true };
+      else if (temp >= hg + 2 && enMarche) action = { allumer: false, raison: `hors-gel, ${fr(temp)} °C atteints`, absence: true };
+    }
+  } else if (maintenant >= fin && maintenant < fin + 10) {
+    if (enMarche) action = { allumer: false, raison: `fin de plage ${pl.fin}${pl.we ? " (week-end)" : ""}` };
   } else if (maintenant >= debut && maintenant < fin && temp !== null && temp !== undefined) {
     if (temp < min && eteint) action = { allumer: true, raison: `${fr(temp)} °C < ${fr(min)} °C` };
     else if (temp > max && enMarche) action = { allumer: false, raison: `${fr(temp)} °C > ${fr(max)} °C` };
   }
   if (!action) return null;
+  if (action.allumer) {
+    const rv = await lireFichier(env, "reservoir.json", {});
+    if (rv.coupe) { console.log("allumage bloqué : réservoir vide, en attente du remplissage"); return null; }
+  }
 
   await ecrireBrut(env, "status_managed_get",
     valeurPourDescription("status_managed_get", action.allumer ? "ON" : "OFF", action.allumer ? 85 : 170));
-  action.texte = `${action.allumer ? "Allumage" : "Extinction"} automatique (${action.raison})`;
+  action.texte = `${action.allumer ? "Allumage" : "Extinction"} ${action.absence ? "en mode absence" : "automatique"} (${action.raison})`;
   return action;
+}
+
+// ============================================================
+//  Rappels : réservoir, entretien, stock, bilan mensuel
+// ============================================================
+const MOIS_NOMS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const isoJour = d => new Date(d).toISOString().slice(0, 10);
+const ajoutJours = (s, n) => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const ecartJ = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+const sommeSacs = l => l.reduce((x, b) => x + (Number(b.sacs) || 0), 0);
+function stockGranules(g) {
+  let s = Object.values((g.reglages || {}).stockInitial || {}).reduce((x, n) => x + Number(n || 0), 0);
+  return s + sommeSacs(g.achats || []) - sommeSacs(g.brulages || []);
+}
+function anneeSaisonG(g, date) {
+  const deb = (g.reglages || {}).saisonDebut || 10, fin = (g.reglages || {}).saisonFin || 4, m = Number(date.slice(5, 7)), y = Number(date.slice(0, 4));
+  if (deb <= fin) return y;
+  const coupure = fin + Math.floor((deb - fin - 1) / 2) + 1;
+  return m >= coupure ? y : y - 1;
+}
+function consoJour(g, auj) {          // sacs/jour des deux poêles depuis le premier sac de la saison
+  const sc = anneeSaisonG(g, auj), l = (g.brulages || []).filter(b => anneeSaisonG(g, b.date) === sc).sort((a, b) => a.date < b.date ? -1 : 1);
+  if (l.length) return sommeSacs(l) / Math.max(7, ecartJ(l[0].date, auj) + 1);
+  const rec = (g.brulages || []).filter(b => ecartJ(b.date, auj) < 30);
+  return rec.length ? sommeSacs(rec) / 30 : 0;
+}
+function prixMoyen(g) {
+  const l = (g.achats || []).filter(a => a.prixSac); const n = sommeSacs(l);
+  return n ? l.reduce((x, a) => x + a.prixSac * a.sacs, 0) / n : null;
+}
+/** Minutes de chauffe entre deux instants (ms), chauffes terminées et en cours */
+function minutesEntre(ch, debut, fin) {
+  let m = 0;
+  const seg = (d, f) => { const a = Math.max(d, debut), b = Math.min(f, fin); if (b > a) m += (b - a) / 60000; };
+  for (const c of (ch && ch.liste) || []) seg(Date.parse(c.debut), Date.parse(c.fin));
+  if (ch && ch.enCours) seg(Date.parse(ch.enCours.debut), Date.now());
+  return Math.round(m);
+}
+/** Heures de chauffe que tient un sac au salon : toutes les heures de chauffe ÷ tous les sacs brûlés au salon
+    depuis le début du journal des chauffes (même calcul que l'appli). */
+function heuresParSac(g, ch) {
+  const l = ((ch && ch.liste) || []).map(c => c.debut).concat(ch && ch.enCours ? [ch.enCours.debut] : []);
+  if (!l.length) return null;
+  const debut = l.sort()[0], jour = debut.slice(0, 10);
+  const sacs = sommeSacs((g.brulages || []).filter(b => b.poele === "salon" && b.date >= jour));
+  const h = minutesEntre(ch, Date.parse(debut), Date.now()) / 60;
+  return sacs && h ? { heures: h / sacs, sacs } : null;
+}
+
+/** Autonomie du réservoir (heures de chauffe). Priorité à ce qui a été réellement observé entre deux
+    remplissages consécutifs (médiane des 6 derniers), sinon estimation à partir des sacs déclarés. */
+function autonomieReservoir(g, ch) {
+  const r = heuresParSac(g, ch);
+  return r ? { heures: r.heures * (Number((g.reglages || {}).reservoir) || 0.5), fiable: r.sacs >= 4 } : null;
+}
+
+async function rappels(env) {
+  const p = await lireFichier(env, "push.json", {});
+  if (!p.vapid || !(p.abonnes || []).length) return;
+  const g = await lireFichier(env, "granules.json", null, null);
+  if (!g) return;
+  const P = maintenantParis(), R0 = JSON.stringify(p.rappels || {});
+  p.rappels = p.rappels || {};
+  const nbAbonnes = p.abonnes.length;
+
+  // 1. Réservoir du salon bientôt vide (à chaque passage)
+  try {
+    const ch = await lireFichier(env, "chauffes.json", {}), rv = await lireFichier(env, "reservoir.json", {});
+    const auto = autonomieReservoir(g, ch), hps = auto ? auto.heures : null, capa = 1;
+    const br = (g.brulages || []).filter(b => b.poele === "salon" && b.cree).map(b => b.cree);
+    const pleins = ((rv.recharges || []).map(x => x.le)).concat(br).sort();
+    const dernier = pleins[pleins.length - 1];
+    // Coupure automatique : poêle éteint quand le réservoir estimé passe sous le seuil choisi
+    const seuil = Number((g.reglages || {}).coupureReservoir) || 0;
+    if (dernier && hps && auto.fiable && seuil > 0 && rv.coupe !== dernier) {      // coupure seulement avec une autonomie apprise (3 remplissages)
+      const reste = 1 - (minutesEntre(ch, Date.parse(dernier), Date.now()) / 60) / (hps * capa);
+      const etatP = await lireFichier(env, "etat.json", {});
+      if (reste * 100 <= seuil && [2, 3, 4, 5, 7].includes(Number(etatP.statut)) && !etatP.alarme && cache.registres) {
+        await ecrireBrut(env, "status_managed_get", valeurPourDescription("status_managed_get", "OFF", 170));
+        await ecrireFichier(env, "reservoir.json", a => { const x = JSON.parse(a || "{}"); x.coupe = dernier; return JSON.stringify(x); });
+        await fermerChauffe(env, etatP.temperature, "reservoir").catch(() => {});
+        const ev = evenement("extinction", `Extinction : réservoir du salon estimé à ${Math.max(0, Math.round(reste * 100))} % (seuil ${seuil} %)`, "", etatP.temperature);
+        ev.mode = "auto";
+        await publier(env, null, ev).catch(() => {});
+        await notifier(env, p, "reservoir", { titre: "🪣 Réservoir presque vide : poêle éteint",
+          texte: `Estimé à ${Math.max(0, Math.round(reste * 100))} %. Remplis-le puis touche « Rempli » : le mode automatique reprendra.`, tag: "reservoir" });
+        p.rappels.reservoir = dernier;
+      }
+    }
+    if (dernier && hps && p.rappels.reservoir !== dernier) {
+      const heures = minutesEntre(ch, Date.parse(dernier), Date.now()) / 60, autonomie = hps * capa;
+      if (heures >= autonomie * 0.85) {
+        await notifier(env, p, "reservoir", { titre: "🪣 Réservoir du salon bientôt vide",
+          texte: `${fr(Math.round(heures * 10) / 10)} h de chauffe depuis le dernier remplissage (le réservoir tient environ ${fr(Math.round(autonomie * 10) / 10)} h). Pense à recharger.`, tag: "reservoir" });
+        p.rappels.reservoir = dernier;
+      }
+    }
+  } catch (e) { console.log("rappel réservoir", e.message); }
+
+  // 2 et 3. Entretien et stock : une fois par jour, à 18 h
+  if (P.heure === 18 && P.minute < 10 && p.rappels.jour !== P.date) {
+    p.rappels.jour = P.date;
+    try {
+      const freq = { regulier: 7, vitre: 2, ...((g.reglages || {}).frequences || {}) };
+      const lignes = [];
+      for (const po of g.poeles || []) {
+        const ent = (g.entretiens || []).filter(e => e.poele === po.id), aFaire = [];
+        for (const t of ["regulier", "vitre"]) {
+          const d = ent.filter(e => e.type === t).map(e => e.date).sort().pop();
+          if (!d) continue;                                  // jamais suivi pour ce poêle : pas de rappel
+          const j = ecartJ(d, P.date);
+          if (j > freq[t]) aFaire.push(`${t === "vitre" ? "vitre" : "entretien régulier"} (${j} j / ${freq[t]} j)`);
+        }
+        for (const rv of (g.rdv || []).filter(x => x.poele === po.id)) {
+          const j = ecartJ(P.date, rv.date);
+          if (j === 0 || j === 1 || j === 3) aFaire.push(`${rv.libelle || "entretien annuel"} ${j === 0 ? "aujourd'hui" : j === 1 ? "demain" : "dans 3 jours"}`);
+        }
+        if (aFaire.length) lignes.push(`${po.nom.replace(/^Poêle\s+/i, "").replace(/^./, c => c.toUpperCase())} : ${aFaire.join(", ")}`);
+      }
+      if (lignes.length) await notifier(env, p, "entretien", { titre: "🧹 Entretien à prévoir", texte: lignes.join(" · "), tag: "entretien" });
+
+      const stock = stockGranules(g), conso = consoJour(g, P.date), jours = conso > 0 ? Math.floor(stock / conso) : null;
+      if (jours !== null && jours < 15 && (!p.rappels.stock || ecartJ(p.rappels.stock, P.date) >= 7)) {
+        await notifier(env, p, "stock", { titre: "📦 Stock de granulés bas", texte: `Plus que ${fr(stock)} sacs, environ ${jours} jours au rythme actuel.`, tag: "stock" });
+        p.rappels.stock = P.date;
+      }
+      const cap = (g.reglages || {}).capacite || 90;
+      if ((P.date.slice(5) === "06-01" || P.date.slice(5) === "09-01") && stock < cap / 2) {
+        await notifier(env, p, "stock", { titre: "☀️ Bon moment pour acheter des granulés",
+          texte: `Stock à ${fr(stock)} sacs sur ${cap}. Les prix sont souvent plus bas hors saison.`, tag: "stock" });
+      }
+    } catch (e) { console.log("rappel quotidien", e.message); }
+  }
+
+  // 4. Bilan du mois écoulé : le 1er du mois à 9 h
+  const moisCle = P.date.slice(0, 7);
+  if (P.jour === 1 && P.heure === 9 && P.minute < 10 && p.rappels.bilan !== moisCle) {
+    p.rappels.bilan = moisCle;
+    try {
+      const d = new Date(P.date + "T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 1);
+      const prec = d.toISOString().slice(0, 7), an = `${Number(prec.slice(0, 4)) - 1}${prec.slice(4)}`;
+      const l = (g.brulages || []).filter(b => b.date.startsWith(prec)), lp = (g.brulages || []).filter(b => b.date.startsWith(an));
+      const n = sommeSacs(l), pm = prixMoyen(g), np = sommeSacs(lp);
+      const parPoele = (g.poeles || []).map(po => [po, sommeSacs(l.filter(b => b.poele === po.id))]).filter(([, x]) => x);
+      const ch = await lireFichier(env, "chauffes.json", {});
+      const debutM = Date.parse(prec + "-01T00:00:00+01:00"), finM = Date.parse(P.date.slice(0, 7) + "-01T00:00:00+01:00");
+      const h = minutesEntre(ch, debutM, finM) / 60;
+      const morceaux = [`${fr(n)} sac${n >= 2 ? "s" : ""}${parPoele.length > 1 ? ` (${parPoele.map(([po, x]) => `${po.nom.replace(/^Poêle\s+/i, "")} ${fr(x)}`).join(", ")})` : ""}`];
+      if (pm) morceaux.push(`~${Math.round(n * pm)} €`);
+      if (h) morceaux.push(`${Math.round(h)} h de chauffe au salon`);
+      if (np) morceaux.push(`${n >= np ? "+" : ""}${Math.round((n / np - 1) * 100)} % par rapport à ${MOIS_NOMS[Number(prec.slice(5)) - 1]} ${an.slice(0, 4)}`);
+      if (n || h) await notifier(env, p, "bilan", { titre: `📊 Bilan de ${MOIS_NOMS[Number(prec.slice(5)) - 1]}`, texte: morceaux.join(" · "), tag: "bilan" });
+    } catch (e) { console.log("bilan", e.message); }
+  }
+
+  if (JSON.stringify(p.rappels) !== R0 || p.abonnes.length !== nbAbonnes) {
+    await ecrireFichier(env, "push.json", ancien => {
+      const q = JSON.parse(ancien || "{}");
+      q.rappels = p.rappels;
+      if (p.abonnes.length !== nbAbonnes) q.abonnes = (q.abonnes || []).filter(a => p.abonnes.some(b => b.endpoint === a.endpoint));
+      return JSON.stringify(q);
+    });
+  }
 }
 
 // ============================================================
@@ -914,6 +1206,18 @@ const ALARMES_FR = {
 };
 function descriptionAlarme(code) {
   return ALARMES_FR[code] || description("alarms_get", code, "FRA") || description("alarms_get", code, "ENG") || `code ${code}`;
+}
+
+async function enregistrerReleve(env, etat) {
+  const t = Math.round(Date.now() / 60000);                 // minutes depuis 1970
+  await ecrireFichier(env, "releves.json", ancien => {
+    let d; try { d = JSON.parse(ancien || "{}"); } catch { d = {}; }
+    const l = Array.isArray(d.r) ? d.r : [];
+    if (l.length && t - l[l.length - 1][0] < 3) return null;   // déjà un relevé il y a moins de 3 min
+    l.push([t, etat.temperature, Number(etat.statut), etat.puissance_reelle ?? etat.puissance ?? null]);
+    const limite = t - 8 * 1440;
+    return JSON.stringify({ r: l.filter(x => x[0] >= limite) });
+  });
 }
 
 async function surveiller(env) {
@@ -940,8 +1244,16 @@ async function surveiller(env) {
     }
   } catch (e) {
     cache.device = null; cache.registres = null;
+    // Si ce n'est pas le poêle qui ne répond pas, on repart d'une connexion neuve au prochain passage
+    if (!/n'a pas répondu/.test(e.message)) { cache.token = null; cache.refresh = null; }
+    console.log("surveillance : échec", e.message);
     maintenant = { ...(avant || {}), echecs: ((avant && avant.echecs) || 0) + 1 };
+    maintenant.causes = [...((avant && avant.echecs && avant.causes) || []), causeCourte(e.message)].slice(-6);
     if (!avant || !avant.echecs) maintenant.premierEchec = Date.now();
+  }
+  // Relevé pour la courbe « Journée » (température du salon, état et puissance toutes les 5 min, 8 jours gardés)
+  if (etat && etat.temperature !== null && etat.temperature !== undefined) {
+    await enregistrerReleve(env, etat).catch(e => console.log("relevé", e.message));
   }
 
   const nom = (cache.device && cache.device.nom) || "Poêle";
@@ -949,9 +1261,33 @@ async function surveiller(env) {
   const aEnvoyer = [];
   const aNoter = [];   // événements détectés à ajouter à l'historique
 
-  // ----- Mode automatique -----
-  let decision = null;
+  // ----- Minuterie (allumage hors plage) : prioritaire sur le mode automatique -----
+  let decision = null, minuterieActive = false;
   if (etat) {
+    try {
+      const mt = await lireFichier(env, "minuterie.json", {});
+      if (mt && mt.fin) {
+        const st = Number(etat.statut);
+        if (st === 0 && Date.now() - (mt.le || 0) > 15 * 60000) {
+          await ecrireFichier(env, "minuterie.json", () => "{}");          // déjà éteint par quelqu'un : minuterie inutile
+          await restaurerConsigne(env, mt);
+        } else if (Date.now() >= mt.fin) {
+          if ([2, 3, 4, 5, 7].includes(st) && !etat.alarme) {
+            await ecrireBrut(env, "status_managed_get", valeurPourDescription("status_managed_get", "OFF", 170));
+            const par = mt.qui ? ` par ${mt.qui}` : "";
+            const remise = await restaurerConsigne(env, mt);
+            decision = { allumer: false, origine: "minuterie", raison: `fin de la minuterie de ${dureeTexte(mt.minutes)}${par}`,
+              texte: `Extinction programmée (minuterie de ${dureeTexte(mt.minutes)} lancée${par})${remise ? ` · consigne remise à ${fr(mt.consigneAvant)} °C` : ""}` };
+          } else if ([0, 1, 6, 8, 9].includes(st)) await restaurerConsigne(env, mt);
+          if (decision || [0, 1, 6, 8, 9].includes(st)) await ecrireFichier(env, "minuterie.json", () => "{}");
+          else minuterieActive = true;
+        } else minuterieActive = true;
+      }
+    } catch (e) { console.log("minuterie", e.message); }
+  }
+
+  // ----- Mode automatique -----
+  if (etat && !decision && !minuterieActive) {
     try {
       decision = await thermostatAuto(env, etat);
       maintenant.erreurAuto = null;
@@ -962,14 +1298,17 @@ async function surveiller(env) {
         evErr.mode = "auto"; ctxPublier(env, evErr);
       }
     }
+  }
+  if (etat) {
     if (decision) {
-      await (decision.allumer ? ouvrirChauffe(env, etat.temperature, "auto") : fermerChauffe(env, etat.temperature, "auto"))
+      await (decision.allumer ? ouvrirChauffe(env, etat.temperature, decision.origine || "auto") : fermerChauffe(env, etat.temperature, decision.origine || "auto"))
         .catch(e => console.log("chauffes", e.message));
       const ev = evenement(decision.allumer ? "allumage" : "extinction", decision.texte, "", etat.temperature);
-      ev.mode = "auto";
+      ev.mode = decision.origine === "minuterie" ? "minuterie" : "auto";
       await publier(env, { ...etat, action: decision.texte }, ev).catch(e => console.log("historique", e.message));
       aEnvoyer.push(["marche", {
-        titre: decision.allumer ? "🔥 Le mode automatique a allumé le poêle" : "❄️ Le mode automatique a éteint le poêle",
+        titre: decision.origine === "minuterie" ? "⏱️ Fin de la minuterie : poêle éteint"
+          : decision.allumer ? "🔥 Le mode automatique a allumé le poêle" : "❄️ Le mode automatique a éteint le poêle",
         texte: `${nom} · ${decision.raison}`, tag: "marche",
       }]);
     } else if (new Date().getUTCMinutes() % 30 < 5) {
@@ -1017,7 +1356,7 @@ async function surveiller(env) {
       const minutes = avant.premierEchec ? Math.round((Date.now() - avant.premierEchec) / 60000) : null;
       const duree = minutes === null ? "" : minutes < 60 ? ` (coupure d'environ ${minutes} min)` : ` (coupure d'environ ${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")})`;
       aEnvoyer.push(["alarmes", { titre: "📡 Poêle de nouveau joignable", texte: `${nom}${duree}`, tag: "joignable" }]);
-      const ev = evenement("reconnexion", `Poêle de nouveau joignable${duree}`, "", etat.temperature);
+      const ev = evenement("reconnexion", `Poêle de nouveau joignable${duree} · cause : ${expliquerCauses(avant.causes)}`, "", etat.temperature);
       ev.mode = "detecte"; aNoter.push(ev);
     }
   }
@@ -1033,7 +1372,7 @@ async function surveiller(env) {
   }
   if (maintenant.echecs === 3) {   // 15 minutes sans réponse
     maintenant.injoignable = true;
-    const ev = evenement("injoignable", "Poêle injoignable depuis 15 minutes (Wi-Fi, courant ou cloud Micronova ?)", "");
+    const ev = evenement("injoignable", `Poêle injoignable depuis 15 minutes : ${expliquerCauses(maintenant.causes)}`, "");
     ev.mode = "detecte";
     await publier(env, null, ev).catch(e => console.log("historique", e.message));
     aEnvoyer.push(["alarmes", { titre: "📡 Poêle injoignable", texte: "Pas de réponse depuis 15 minutes (Wi-Fi, courant ou cloud Micronova ?)", tag: "joignable", urgent: true }]);
@@ -1128,7 +1467,8 @@ export default {
     // Chaque exécution repart d'une file d'écriture neuve : Cloudflare interdit de poursuivre
     // une opération réseau commencée pendant une exécution précédente.
     fileGithub = Promise.resolve();
-    ctx.waitUntil(surveiller(env).catch(e => console.log("surveillance", e.message)));
+    ctx.waitUntil(surveiller(env).catch(e => console.log("surveillance", e.message))
+      .then(() => rappels(env)).catch(e => console.log("rappels", e.message)));
   },
   async fetch(request, env, ctx) {
     fileGithub = Promise.resolve();

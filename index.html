@@ -689,6 +689,7 @@
         <button data-hf="alertes">Alertes</button><button data-hf="releves">Relevés</button>
       </div>
       <ul class="runs" id="runs"><li class="rd">Chargement…</li></ul>
+      <button class="small-btn" id="btnJournee" hidden style="width:100%;margin-bottom:10px">📈 Courbe de la journée (dehors, salon, chauffes)</button>
       <ul class="runs" id="chauffes" hidden><li class="rd">Chargement…</li></ul>
       <button class="more" id="btnMore" hidden>Voir plus</button>
     </section>
@@ -744,7 +745,7 @@
 
   <div class="sub err" id="dlgErr"></div>
   <button class="save dirty" id="btnDlgSave" type="button">Enregistrer</button>
-  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 26/11 · 11h55</div>
+  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 28/11 · 20h55</div>
 </dialog>
 
 <div class="toast" id="toast"></div>
@@ -1277,6 +1278,7 @@ async function chargerEvenements() {
   $("runs").innerHTML = lignes.join("") || `<li class="rd">${filtreHisto === "tous" ? "Aucun événement pour l'instant" : "Aucun événement de ce type"}</li>`;
   $("btnMore").hidden = histoFiltre().length <= histoMax;
 }
+$("btnJournee").addEventListener("click", () => window.granules && granules.ouvrirJournee());
 document.querySelectorAll("[data-hf]").forEach(b => b.addEventListener("click", () => {
   filtreHisto = b.dataset.hf; histoMax = 8;
   document.querySelectorAll("[data-hf]").forEach(x => x.classList.toggle("sel", x === b));
@@ -1328,6 +1330,7 @@ function montrerOnglet(o) {
   document.querySelectorAll(".onglets button").forEach(b => b.classList.toggle("sel", b.dataset.onglet === o));
   $("runs").hidden = o !== "evts"; $("chauffes").hidden = o !== "chauffes";
   $("hFiltres").hidden = o !== "evts";
+  $("btnJournee").hidden = o !== "chauffes";
   $("btnMore").hidden = o === "evts" ? histoFiltre().length <= histoMax : (chauffes.liste || []).length <= chauffesMax;
 }
 document.querySelectorAll(".onglets button").forEach(b => b.addEventListener("click", () => montrerOnglet(b.dataset.onglet)));

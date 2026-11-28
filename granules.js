@@ -372,6 +372,90 @@ async function remplirReservoir() {
   } finally { remplissageEnCours = false; }
 }
 
+/* ---------- Vue « Journée » : dehors, salon et chauffes heure par heure ---------- */
+let horaire = null, releves = null;
+async function chargerJournee() {
+  const v = ville(), cle = `${v.lat},${v.lon}`;
+  const [h, rv, ch] = await Promise.all([
+    (horaire && horaire.cle === cle && Date.now() - horaire.le < 30 * 60000) ? Promise.resolve(null)
+      : fetch(`https://api.open-meteo.com/v1/forecast?latitude=${v.lat}&longitude=${v.lon}&hourly=temperature_2m&past_days=7&forecast_days=1&timezone=Europe%2FParis`).then(r => r.ok ? r.json() : null).catch(() => null),
+    gh(`/contents/releves.json?ref=etat&t=${Date.now()}`, { raw: true }).then(JSON.parse).catch(() => null),
+    gh(`/contents/chauffes.json?ref=etat&t=${Date.now()}`, { raw: true }).then(JSON.parse).catch(() => null),
+  ]);
+  if (h && h.hourly) {
+    const pts = {}; h.hourly.time.forEach((t, i) => { if (h.hourly.temperature_2m[i] !== null) pts[t] = h.hourly.temperature_2m[i]; });
+    horaire = { cle, le: Date.now(), pts };
+  }
+  releves = rv; if (ch) chauffes = ch;
+}
+function journee(d, jour) {
+  const debut = date(jour).getTime(), fin = debut + 864e5, maintenant = Date.now();
+  const W = 330, H = 190, g0 = 26, d0 = 6, haut = 10, bas = 22, x = ms => g0 + (ms - debut) / 864e5 * (W - g0 - d0);
+  // dehors (horaire, heure locale), salon (relevés toutes les 5 min), chauffes
+  const ext = Object.entries((horaire && horaire.pts) || {}).filter(([t]) => t.startsWith(jour)).map(([t, v]) => [new Date(t).getTime(), v]).filter(([t]) => t <= maintenant);
+  const sal = (((releves && releves.r) || []).map(([m, v, st, p]) => [m * 60000, v, st, p])).filter(([t]) => t >= debut && t < fin);
+  const bandes = ((chauffes && chauffes.liste) || []).map(c => [Date.parse(c.debut), Date.parse(c.fin), c])
+    .concat(chauffes && chauffes.enCours ? [[Date.parse(chauffes.enCours.debut), maintenant, { ...chauffes.enCours, enCours: true }]] : [])
+    .filter(([a, b]) => b > debut && a < fin);
+  const vals = [...ext.map(e => e[1]), ...sal.map(s => s[1])];
+  const vmin = vals.length ? Math.floor(Math.min(...vals) / 5) * 5 : 0, vmax = vals.length ? Math.max(vmin + 10, Math.ceil(Math.max(...vals) / 5) * 5) : 25;
+  const y = v => haut + (1 - (v - vmin) / (vmax - vmin)) * (H - haut - bas);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" class="gsvg gjour">`;
+  for (const [a, b] of bandes) svg += `<rect x="${x(Math.max(a, debut))}" y="${haut}" width="${Math.max(1.5, x(Math.min(b, fin)) - x(Math.max(a, debut)))}" height="${H - haut - bas}" fill="rgba(240,147,43,.22)"/>`;
+  for (let v = vmin; v <= vmax; v += 5) svg += `<line x1="${g0}" x2="${W - d0}" y1="${y(v)}" y2="${y(v)}" class="ggrille"/><text x="${g0 - 4}" y="${y(v) + 3}" class="glab" text-anchor="end">${v}°</text>`;
+  for (let hh = 0; hh <= 24; hh += 3) svg += `<text x="${x(debut + hh * 36e5)}" y="${H - 6}" class="glab">${hh}h</text>`;
+  const trace = (pts, coul, epais) => pts.length > 1 ? `<path d="${pts.map(([t, v], i) => `${i && t - pts[i - 1][0] < 40 * 60000 ? "L" : i ? "M" : "M"}${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}" fill="none" stroke="${coul}" stroke-width="${epais}" stroke-linejoin="round" stroke-linecap="round"/>` : "";
+  const traceExt = pts => pts.length > 1 ? `<path d="${pts.map(([t, v], i) => `${i ? "L" : "M"}${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}" fill="none" stroke="${C_TEMP}" stroke-width="2.2" stroke-linejoin="round"/>` : "";
+  svg += traceExt(ext) + trace(sal.map(s => [s[0], s[1]]), "#ff8a3a", 2.4);
+  if (jour === aujourdhui()) svg += `<line x1="${x(maintenant)}" x2="${x(maintenant)}" y1="${haut}" y2="${H - bas}" stroke="rgba(255,255,255,.35)" stroke-dasharray="3 3"/>`;
+  // zones de toucher : une par demi-heure
+  infos.jour = [];
+  for (let k = 0; k < 48; k++) {
+    const t0 = debut + k * 18e5, t1 = t0 + 18e5, tm = t0 + 9e5;
+    const e = ext.reduce((m, p) => Math.abs(p[0] - tm) < Math.abs((m || [Infinity])[0] - tm) ? p : m, null);
+    const s = sal.filter(p => p[0] >= t0 && p[0] < t1).pop();
+    const b = bandes.find(([a, z]) => a < t1 && z > t0);
+    const hh = `${pad(Math.floor(k / 2))}h${k % 2 ? "30" : "00"}`;
+    infos.jour.push(tm > maintenant ? "" : `<b>${hh}</b> · dehors ${e && Math.abs(e[0] - tm) < 3600e3 ? temp(e[1]) : "--"} · salon ${s ? temp(s[1]) : "--"}${b ? ` · 🔥 en chauffe${s && s[3] ? ` (puissance ${s[3]})` : ""}` : " · poêle à l'arrêt"}`);
+    svg += `<rect x="${x(t0)}" y="0" width="${x(t1) - x(t0)}" height="${H}" fill="transparent" data-gtap="jour:${k}" class="gzone"/>`;
+  }
+  svg += "</svg>";
+  // détail des chauffes du jour
+  const lignes = bandes.map(([a, b, c]) => {
+    const min = Math.max(0, Math.round((Math.min(b, maintenant) - a) / 60000));
+    const t0 = c.tempDebut, t1 = c.enCours ? (sal.length ? sal[sal.length - 1][1] : null) : c.tempFin;
+    const eM = ext.filter(p => p[0] >= a - 18e5 && p[0] <= b + 18e5).map(p => p[1]), em = eM.length ? eM.reduce((u, v) => u + v, 0) / eM.length : null;
+    const vit = typeof t0 === "number" && typeof t1 === "number" && min >= 15 && t1 > t0 ? (t1 - t0) / (min / 60) : null;
+    const hm = ms => new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h");
+    return `<div class="gitem orange"><span class="gic orange">🔥</span><div class="gitxt"><b>${hm(a)} → ${c.enCours ? "en cours" : hm(b)} · ${duree(min)}</b>
+      <small>${typeof t0 === "number" ? `${nb(t0)} → ${typeof t1 === "number" ? nb(t1) : "?"} °C` : "températures inconnues"}${em !== null ? ` · dehors ${nb(em)} °C` : ""}${vit ? ` · +${nb(vit)} °C/h` : ""}</small></div></div>`;
+  });
+  const avant = ajouterJours(jour, -1) >= ajouterJours(aujourdhui(), -7), apres = jour < aujourdhui();
+  d.querySelector("#gJourCorps").innerHTML = `
+    <div class="gligne2" style="margin-bottom:6px"><button type="button" class="gbtn-ic" data-jour="${ajouterJours(jour, -1)}" ${avant ? "" : "disabled"}>‹</button>
+      <b style="font-size:17px;text-transform:capitalize">${jour === aujourdhui() ? "Aujourd'hui" : date(jour).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</b>
+      <button type="button" class="gbtn-ic" data-jour="${ajouterJours(jour, 1)}" ${apres ? "" : "disabled"}>›</button></div>
+    ${legende([pastille(C_TEMP, `Dehors (${ville().nom})`), pastille("#ff8a3a", "Salon"), `<span><i style="background:rgba(240,147,43,.45);border-radius:2px"></i>Poêle en chauffe</span>`])}
+    ${svg}<div class="ginfo" id="info-jour">Touche la courbe pour lire une heure.</div>
+    ${!sal.length ? `<div class="gpetit gcentre" style="margin-top:6px">La température du salon est enregistrée depuis la mise à jour du relais (toutes les 5 min, 8 jours gardés).</div>` : ""}
+    <div class="gtit" style="margin-top:14px">Chauffes de la journée</div>
+    <div class="glist">${lignes.join("") || '<div class="gpetit">Aucune chauffe ce jour-là.</div>'}</div>
+    <div class="gpetit" style="margin-top:10px">°C/h : degrés gagnés par heure de chauffe. Une chauffe lente le matin, avec la même température dehors, vient souvent des murs et des meubles refroidis pendant la nuit.</div>`;
+}
+async function ouvrirJournee(jour = aujourdhui()) {
+  ouvrirFeuille(`<div class="dhead"><div class="gtete">${ic("📈", "ambre")}<h2>Journée</h2></div><button class="gbtn-ic" data-gfermer type="button" aria-label="Fermer">✕</button></div>
+    <div id="gJourCorps"><div class="sub">Chargement…</div></div>`, async d => {
+    const corps = d.querySelector("#gJourCorps");
+    corps.addEventListener("click", ev => {
+      const z = ev.target.closest("[data-gtap]");
+      if (z) { const [cle, i] = z.dataset.gtap.split(":"); const el = d.querySelector(`#info-${cle}`); if (el && infos[cle]) el.innerHTML = infos[cle][i] || "Pas encore de données à cette heure."; return; }
+      const b = ev.target.closest("[data-jour]"); if (b && !b.disabled) journee(d, b.dataset.jour);
+    });
+    try { await chargerJournee(); journee(d, jour); }
+    catch (e) { corps.innerHTML = `<div class="sub err">${esc(e.message)}</div>`; }
+  }, "plein");
+}
+
 /* ---------- Statistiques avancées ---------- */
 /** Sacs par degré-jour (DJU), pour prévoir à froid égal : saison en cours, sinon la précédente */
 function sacsParDju() {
@@ -655,6 +739,7 @@ function detail(type) {
         ${ligne("7 derniers jours", temp(tempMoyenne(ajouterJours(auj, -6), auj)))}${ligne("Depuis le début de la saison", temp(tempMoyenne(debutC, finC)))}</div>
       <div class="gbloc"><div class="gtit">Froid de la saison (degrés-jours)</div>${ligne(`Saison ${nomSaison(sc)}`, `<b>${djuC !== null ? Math.round(djuC) : "--"} DJU</b>`)}${ligne(`Même période l'an dernier`, `${djuP !== null ? Math.round(djuP) : "--"} DJU`)}
       ${djuC && djuP ? `<div class="gformule">${djuC > djuP ? `Plus froid que l'an dernier (+${Math.round((djuC / djuP - 1) * 100)} %)` : `Plus doux que l'an dernier (${Math.round((djuC / djuP - 1) * 100)} %)`}</div>` : ""}</div>
+      <button type="button" class="gbouton" style="background:linear-gradient(135deg,#f0932b,#d9681a)" data-journee>📈 Voir la journée heure par heure</button>
       <p class="sub gpetit">Degrés-jours : chaque jour compte 18 °C moins la température moyenne du jour. Plus le total est élevé, plus il a fait froid. Données Open-Meteo.</p>`;
   } else if (type === "chauffe") {
     const auj = aujourdhui(), dj = debutJournal();
@@ -675,6 +760,7 @@ function detail(type) {
   }
   ouvrirFeuille(`<div class="gmodtete">${ic(ico, teinte + " grand")}<h2>${titre}</h2></div>${corps}
     <div class="gpied"><button type="button" class="glien ${teinte}" data-gfermer>Fermer</button></div>`, d => {
+    const bj = d.querySelector("[data-journee]"); if (bj) bj.addEventListener("click", () => ouvrirJournee());
     d.querySelectorAll("[data-gmoy]").forEach(b => b.addEventListener("click", () => { etat.moyenne = b.dataset.gmoy; rendre(); d.close(); detail("moyenne"); }));
   }, "centre");
 }
@@ -1444,7 +1530,7 @@ function vue(v) {
   const z = $("vueGranules");
   if (etat.sens) { z.classList.remove("gentre-gauche", "gentre-droite"); void z.offsetWidth; z.classList.add(`gentre-${etat.sens}`); etat.sens = null; }
 }
-window.granules = { charger, rendre, vue, vueActive: () => etat.vue, estCharge: () => !!D, htmlReservoir, remplirReservoir, actualiserReservoir, feuilleRemplissages, detailReservoir };
+window.granules = { charger, rendre, vue, vueActive: () => etat.vue, estCharge: () => !!D, htmlReservoir, remplirReservoir, actualiserReservoir, feuilleRemplissages, detailReservoir, ouvrirJournee };
 document.addEventListener("visibilitychange", () => { if (!document.hidden && cfg.token && !$("vueGranules").hidden && !ecriture) charger(); });
 if (cfg.token) { if (!$("vueGranules").hidden) rendre(); charger(); }   // chargé dès le départ : la jauge du réservoir s'affiche aussi sur l'écran Poêle
 })();
