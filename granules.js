@@ -373,27 +373,38 @@ async function remplirReservoir() {
 }
 
 /* ---------- Vue « Journée » : dehors, salon et chauffes heure par heure ---------- */
-let horaire = null, releves = null;
-async function chargerJournee() {
+let horaire = null, relevesJour = {}, premierReleve = null;
+/** Charge ce qu'il faut pour un jour : températures extérieures heure par heure, relevés du salon, chauffes */
+async function chargerJournee(jour) {
   const v = ville(), cle = `${v.lat},${v.lon}`;
+  if (!horaire || horaire.cle !== cle) horaire = { cle, le: 0, pts: {} };
+  const recent = jour >= ajouterJours(aujourdhui(), -85);
+  const aExt = !Object.keys(horaire.pts).some(t => t.startsWith(jour)) || (jour === aujourdhui() && Date.now() - horaire.le > 30 * 60000);
+  const base = `latitude=${v.lat}&longitude=${v.lon}&hourly=temperature_2m&timezone=Europe%2FParis`;
   const [h, rv, ch] = await Promise.all([
-    (horaire && horaire.cle === cle && Date.now() - horaire.le < 30 * 60000) ? Promise.resolve(null)
-      : fetch(`https://api.open-meteo.com/v1/forecast?latitude=${v.lat}&longitude=${v.lon}&hourly=temperature_2m&past_days=7&forecast_days=1&timezone=Europe%2FParis`).then(r => r.ok ? r.json() : null).catch(() => null),
-    gh(`/contents/releves.json?ref=etat&t=${Date.now()}`, { raw: true }).then(JSON.parse).catch(() => null),
-    gh(`/contents/chauffes.json?ref=etat&t=${Date.now()}`, { raw: true }).then(JSON.parse).catch(() => null),
+    !aExt ? Promise.resolve(null)
+      : fetch(recent ? `https://api.open-meteo.com/v1/forecast?${base}&past_days=92&forecast_days=1`
+                     : `https://archive-api.open-meteo.com/v1/archive?${base}&start_date=${jour}&end_date=${jour}`).then(r => r.ok ? r.json() : null).catch(() => null),
+    (relevesJour[jour] && jour !== aujourdhui()) ? Promise.resolve(null)
+      : (cfg.relais ? relais(`/releves?jour=${jour}`) : Promise.reject(new Error("sans relais")))
+        .catch(() => gh(`/contents/releves.json?ref=etat&t=${Date.now()}`, { raw: true }).then(JSON.parse)
+          .then(d => ({ r: (d.r || []).filter(p => iso(new Date(p[0] * 60000)) === jour), premier: d.r && d.r.length ? iso(new Date(d.r[0][0] * 60000)) : null })))
+        .catch(() => null),
+    chauffes && jour !== aujourdhui() ? Promise.resolve(null) : gh(`/contents/chauffes.json?ref=etat&t=${Date.now()}`, { raw: true }).then(JSON.parse).catch(() => null),
   ]);
   if (h && h.hourly) {
-    const pts = {}; h.hourly.time.forEach((t, i) => { if (h.hourly.temperature_2m[i] !== null) pts[t] = h.hourly.temperature_2m[i]; });
-    horaire = { cle, le: Date.now(), pts };
+    h.hourly.time.forEach((t, i) => { if (h.hourly.temperature_2m[i] !== null) horaire.pts[t] = h.hourly.temperature_2m[i]; });
+    if (recent) horaire.le = Date.now();
   }
-  releves = rv; if (ch) chauffes = ch;
+  if (rv) { relevesJour[jour] = rv.r || []; if (rv.premier) premierReleve = rv.premier; }
+  if (ch) chauffes = ch;
 }
 function journee(d, jour) {
   const debut = date(jour).getTime(), fin = debut + 864e5, maintenant = Date.now();
   const W = 330, H = 190, g0 = 26, d0 = 6, haut = 10, bas = 22, x = ms => g0 + (ms - debut) / 864e5 * (W - g0 - d0);
   // dehors (horaire, heure locale), salon (relevés toutes les 5 min), chauffes
   const ext = Object.entries((horaire && horaire.pts) || {}).filter(([t]) => t.startsWith(jour)).map(([t, v]) => [new Date(t).getTime(), v]).filter(([t]) => t <= maintenant);
-  const sal = (((releves && releves.r) || []).map(([m, v, st, p]) => [m * 60000, v, st, p])).filter(([t]) => t >= debut && t < fin);
+  const sal = ((relevesJour[jour] || []).map(([m, v, st, p]) => [m * 60000, v, st, p])).filter(([t]) => t >= debut && t < fin);
   const bandes = ((chauffes && chauffes.liste) || []).map(c => [Date.parse(c.debut), Date.parse(c.fin), c])
     .concat(chauffes && chauffes.enCours ? [[Date.parse(chauffes.enCours.debut), maintenant, { ...chauffes.enCours, enCours: true }]] : [])
     .filter(([a, b]) => b > debut && a < fin);
@@ -430,14 +441,15 @@ function journee(d, jour) {
     return `<div class="gitem orange"><span class="gic orange">🔥</span><div class="gitxt"><b>${hm(a)} → ${c.enCours ? "en cours" : hm(b)} · ${duree(min)}</b>
       <small>${typeof t0 === "number" ? `${nb(t0)} → ${typeof t1 === "number" ? nb(t1) : "?"} °C` : "températures inconnues"}${em !== null ? ` · dehors ${nb(em)} °C` : ""}${vit ? ` · +${nb(vit)} °C/h` : ""}</small></div></div>`;
   });
-  const avant = ajouterJours(jour, -1) >= ajouterJours(aujourdhui(), -7), apres = jour < aujourdhui();
+  const limite = [premierReleve, debutJournal(), "2026-10-01"].filter(Boolean).sort()[0];
+  const avant = jour > limite, apres = jour < aujourdhui();
   d.querySelector("#gJourCorps").innerHTML = `
     <div class="gligne2" style="margin-bottom:6px"><button type="button" class="gbtn-ic" data-jour="${ajouterJours(jour, -1)}" ${avant ? "" : "disabled"}>‹</button>
-      <b style="font-size:17px;text-transform:capitalize">${jour === aujourdhui() ? "Aujourd'hui" : date(jour).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</b>
+      <button type="button" class="gjour-titre" data-choisirjour="${jour}">${jour === aujourdhui() ? "Aujourd'hui" : date(jour).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: jour.slice(0, 4) === aujourdhui().slice(0, 4) ? undefined : "numeric" })} 📅</button>
       <button type="button" class="gbtn-ic" data-jour="${ajouterJours(jour, 1)}" ${apres ? "" : "disabled"}>›</button></div>
     ${legende([pastille(C_TEMP, `Dehors (${ville().nom})`), pastille("#ff8a3a", "Salon"), `<span><i style="background:rgba(240,147,43,.45);border-radius:2px"></i>Poêle en chauffe</span>`])}
     ${svg}<div class="ginfo" id="info-jour">Touche la courbe pour lire une heure.</div>
-    ${!sal.length ? `<div class="gpetit gcentre" style="margin-top:6px">La température du salon est enregistrée depuis la mise à jour du relais (toutes les 5 min, 8 jours gardés).</div>` : ""}
+    ${!sal.length ? `<div class="gpetit gcentre" style="margin-top:6px">Pas de relevé du salon ce jour-là (enregistrés toutes les 5 min depuis la mise à jour du relais).</div>` : ""}
     <div class="gtit" style="margin-top:14px">Chauffes de la journée</div>
     <div class="glist">${lignes.join("") || '<div class="gpetit">Aucune chauffe ce jour-là.</div>'}</div>
     <div class="gpetit" style="margin-top:10px">°C/h : degrés gagnés par heure de chauffe. Une chauffe lente le matin, avec la même température dehors, vient souvent des murs et des meubles refroidis pendant la nuit.</div>`;
@@ -449,10 +461,17 @@ async function ouvrirJournee(jour = aujourdhui()) {
     corps.addEventListener("click", ev => {
       const z = ev.target.closest("[data-gtap]");
       if (z) { const [cle, i] = z.dataset.gtap.split(":"); const el = d.querySelector(`#info-${cle}`); if (el && infos[cle]) el.innerHTML = infos[cle][i] || "Pas encore de données à cette heure."; return; }
-      const b = ev.target.closest("[data-jour]"); if (b && !b.disabled) journee(d, b.dataset.jour);
+      const b = ev.target.closest("[data-jour]"); if (b && !b.disabled) afficher(b.dataset.jour);
+      const c = ev.target.closest("[data-choisirjour]");
+      if (c && typeof choisirDate === "function") choisirDate(c.dataset.choisirjour, { theme: "g", titre: "Afficher la journée du", max: aujourdhui() }).then(v => { if (v) afficher(v); });
     });
-    try { await chargerJournee(); journee(d, jour); }
-    catch (e) { corps.innerHTML = `<div class="sub err">${esc(e.message)}</div>`; }
+    const afficher = async j => {
+      corps.style.opacity = ".5";
+      try { await chargerJournee(j); journee(d, j); }
+      catch (e) { corps.innerHTML = `<div class="sub err">${esc(e.message)}</div>`; }
+      corps.style.opacity = "";
+    };
+    afficher(jour);
   }, "plein");
 }
 
