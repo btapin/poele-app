@@ -156,6 +156,11 @@
   .pk-grille button.sel { background: linear-gradient(135deg, var(--fire2), var(--fire)); color: #1a120b; font-weight: 700; }
   .picker.g .pk-grille button.sel { background: linear-gradient(135deg, #5a82ff, #3d5bdc); color: #fff; }
   .pk-grille button:disabled { opacity: .25; }
+  .pk-grille button { position: relative; }
+  .pk-pt { position: absolute; left: 50%; bottom: 3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; }
+  .pk-pt.n1 { background: #ffd98a; } .pk-pt.n2 { background: #f57a22; } .pk-pt.n3 { background: #d9361a; }
+  .pk-leg { display: flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: wrap; margin-top: 8px; font-size: 11.5px; color: #8f97b3; }
+  .pk-leg .pk-pt { position: static; margin: 0 0 0 6px; }
   .minfin.err { color: var(--bad); }
   /* Jauge du réservoir */
   .gres { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; margin-top: 12px; }
@@ -746,7 +751,7 @@
 
   <div class="sub err" id="dlgErr"></div>
   <button class="save dirty" id="btnDlgSave" type="button">Enregistrer</button>
-  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 28/11 · 22h50</div>
+  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 28/11 · 23h00</div>
 </dialog>
 
 <div class="toast" id="toast"></div>
@@ -1449,12 +1454,14 @@ function choisirDate(valeur, opts = {}) {
       for (let k = 0; k < premier; k++) cases += "<i></i>";
       for (let j = 1; j <= n; j++) {
         const d = iso(new Date(vue.getFullYear(), vue.getMonth(), j));
-        cases += `<button type="button" data-d="${d}" class="${d === sel ? "sel" : ""} ${d === auj ? "auj" : ""}" ${opts.max && d > opts.max ? "disabled" : ""}>${j}</button>`;
+        const mq = opts.marques && opts.marques[d], niv = mq ? (mq >= 240 ? 3 : mq >= 90 ? 2 : 1) : 0;
+        cases += `<button type="button" data-d="${d}" class="${d === sel ? "sel" : ""} ${d === auj ? "auj" : ""}" ${opts.max && d > opts.max ? "disabled" : ""}>${j}${niv ? `<i class="pk-pt n${niv}" title="${Math.round(mq / 6) / 10} h de chauffe"></i>` : ""}</button>`;
       }
       picker.innerHTML = `<div class="pk-titre">${esc(opts.titre || "Choisir une date")}</div>
         <div class="pk-apercu" style="font-size:22px">${new Date(sel + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</div>
         <div class="pk-mois"><button type="button" data-m="-1">‹</button><b>${vue.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}</b><button type="button" data-m="1">›</button></div>
         <div class="pk-grille">${["L", "M", "M", "J", "V", "S", "D"].map(x => `<span>${x}</span>`).join("")}${cases}</div>
+        ${opts.marques ? `<div class="pk-leg"><i class="pk-pt n1"></i>< 1 h 30 <i class="pk-pt n2"></i>< 4 h <i class="pk-pt n3"></i>4 h et plus de chauffe</div>` : ""}
         <div class="pk-raccourcis"><button type="button" data-auj>Aujourd'hui</button><button type="button" data-hier>Hier</button></div>
         <div class="pk-boutons"><button type="button" data-x>Annuler</button><button type="button" class="ok" data-ok>Valider</button></div>`;
       picker.querySelectorAll("[data-m]").forEach(b => b.addEventListener("click", () => { vue.setMonth(vue.getMonth() + Number(b.dataset.m)); dessiner(); }));

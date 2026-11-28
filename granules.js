@@ -407,7 +407,7 @@ function journee(d, jour) {
   const sal = ((relevesJour[jour] || []).map(([m, v, st, p]) => [m * 60000, v, st, p])).filter(([t]) => t >= debut && t < fin);
   const bandes = ((chauffes && chauffes.liste) || []).map(c => [Date.parse(c.debut), Date.parse(c.fin), c])
     .concat(chauffes && chauffes.enCours ? [[Date.parse(chauffes.enCours.debut), maintenant, { ...chauffes.enCours, enCours: true }]] : [])
-    .filter(([a, b]) => b > debut && a < fin);
+    .filter(([a, b]) => b > debut && a < fin).sort((u, v) => v[0] - u[0]);
   const vals = [...ext.map(e => e[1]), ...sal.map(s => s[1])];
   const vmin = vals.length ? Math.floor(Math.min(...vals) / 5) * 5 : 0, vmax = vals.length ? Math.max(vmin + 10, Math.ceil(Math.max(...vals) / 5) * 5) : 25;
   const y = v => haut + (1 - (v - vmin) / (vmax - vmin)) * (H - haut - bas);
@@ -427,7 +427,7 @@ function journee(d, jour) {
     const s = sal.filter(p => p[0] >= t0 && p[0] < t1).pop();
     const b = bandes.find(([a, z]) => a < t1 && z > t0);
     const hh = `${pad(Math.floor(k / 2))}h${k % 2 ? "30" : "00"}`;
-    infos.jour.push(tm > maintenant ? "" : `<b>${hh}</b> · dehors ${e && Math.abs(e[0] - tm) < 3600e3 ? temp(e[1]) : "--"} · salon ${s ? temp(s[1]) : "--"}${b ? ` · 🔥 en chauffe${s && s[3] ? ` (puissance ${s[3]})` : ""}` : " · poêle à l'arrêt"}`);
+    infos.jour.push(tm > maintenant ? "" : `<b>${hh}</b> · dehors ${e && Math.abs(e[0] - tm) < 3600e3 ? temp(e[1]) : "--"} ${s ? ` · salon ${temp(s[1])}` : ""}${b ? ` · 🔥 en chauffe${s && s[3] ? ` (puissance ${s[3]})` : ""}` : " · poêle à l'arrêt"}`);
     svg += `<rect x="${x(t0)}" y="0" width="${x(t1) - x(t0)}" height="${H}" fill="transparent" data-gtap="jour:${k}" class="gzone"/>`;
   }
   svg += "</svg>";
@@ -463,7 +463,12 @@ async function ouvrirJournee(jour = aujourdhui()) {
       if (z) { const [cle, i] = z.dataset.gtap.split(":"); const el = d.querySelector(`#info-${cle}`); if (el && infos[cle]) el.innerHTML = infos[cle][i] || "Pas encore de données à cette heure."; return; }
       const b = ev.target.closest("[data-jour]"); if (b && !b.disabled) afficher(b.dataset.jour);
       const c = ev.target.closest("[data-choisirjour]");
-      if (c && typeof choisirDate === "function") choisirDate(c.dataset.choisirjour, { theme: "g", titre: "Afficher la journée du", max: aujourdhui() }).then(v => { if (v) afficher(v); });
+      if (c && typeof choisirDate === "function") {
+        const marques = {};          // minutes de chauffe par jour, pour les points du calendrier
+        for (const x of (chauffes && chauffes.liste) || []) { const j = iso(new Date(x.debut)); marques[j] = (marques[j] || 0) + (x.minutes || 0); }
+        if (chauffes && chauffes.enCours) { const j = iso(new Date(chauffes.enCours.debut)); marques[j] = (marques[j] || 0) + Math.max(1, Math.round((Date.now() - Date.parse(chauffes.enCours.debut)) / 60000)); }
+        choisirDate(c.dataset.choisirjour, { theme: "g", titre: "Afficher la journée du", max: aujourdhui(), marques }).then(v => { if (v) afficher(v); });
+      }
     });
     const afficher = async j => {
       corps.style.opacity = ".5";
