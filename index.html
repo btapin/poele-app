@@ -751,7 +751,7 @@
 
   <div class="sub err" id="dlgErr"></div>
   <button class="save dirty" id="btnDlgSave" type="button">Enregistrer</button>
-  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 28/11 · 23h00</div>
+  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 30/11 · 12h40</div>
 </dialog>
 
 <div class="toast" id="toast"></div>
@@ -987,6 +987,7 @@ $("btnNotif").addEventListener("click", async () => {
     if (actuel) {
       await relais("/push/desabonner", { abonnement: { endpoint: actuel.endpoint } }).catch(() => {});
       await actuel.unsubscribe();
+      store.set("poele.notifOn", "0");
       toast("Notifications désactivées sur ce téléphone");
     } else {
       if (await Notification.requestPermission() !== "granted") throw new Error("Notifications refusées par le téléphone");
@@ -994,6 +995,7 @@ $("btnNotif").addEventListener("click", async () => {
       const reg = await swPret();
       const ab = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(cle) });
       await relais("/push/abonner", { abonnement: ab.toJSON(), qui: cfg.qui || "", prefs: prefsNotif() });
+      store.set("poele.notifOn", "1");
       toast("✓ Notifications activées");
     }
   } catch (err) { toast(err.message); }
@@ -1009,11 +1011,28 @@ $("nTemp").addEventListener("change", () => { $("tempSeuils").hidden = !$("nTemp
     .then(() => toast("✓ Préférences enregistrées")).catch(err => toast(err.message));
 }));
 $("btnNotifTest").addEventListener("click", async () => {
+  await resynchroniserNotifs();          // réinscrit ce téléphone si le relais l'avait perdu
   const ab = await abonnementActuel().catch(() => null);
   if (!ab) return;
   try { await relais("/push/test", { abonnement: { endpoint: ab.endpoint } }); toast("Notification envoyée"); }
   catch (err) { toast(err.message); }
 });
+/** À chaque ouverture : renvoie l'abonnement de ce téléphone au relais. Si le navigateur l'a renouvelé ou si le relais
+    l'avait retiré (abonnement expiré), il est réinscrit automatiquement, sans rien toucher. */
+async function resynchroniserNotifs() {
+  if (!cfg.relais || !pushPossible() || Notification.permission !== "granted") return;
+  try {
+    let ab = await abonnementActuel();
+    if (!ab && store.get("poele.notifOn") === "1") {
+      const { cle } = await relais("/push/cle");
+      ab = await (await swPret()).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(cle) });
+    }
+    if (!ab) return;
+    store.set("poele.notifOn", "1");
+    let prefs; try { prefs = JSON.parse(store.get("poele.notifprefs") || "null"); } catch {}
+    await relais("/push/abonner", { abonnement: ab.toJSON(), qui: cfg.qui || "", prefs: prefs || prefsNotif() });
+  } catch (e) { console.log("resynchronisation des notifications", e.message); }
+}
 
 /* ---------- Commandes ---------- */
 function lancer(action, detail = "") {
@@ -1627,6 +1646,7 @@ async function demarrer() {
   $("welcome").hidden = ok; $("nav").hidden = !ok; document.body.classList.toggle("avec-nav", ok);
   montrerVue("poele");   // l'appli s'ouvre toujours sur le poêle ; Granulés rouvre le dernier onglet consulté
   if (ok && window.granules && !granules.estCharge()) granules.charger();
+  if (ok) setTimeout(resynchroniserNotifs, 3000);
   if (!ok) return;
   try {
     await Promise.all([chargerEtat(), chargerAuto(), chargerReglages(), chargerHisto()]);
