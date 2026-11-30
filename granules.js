@@ -419,17 +419,9 @@ function journee(d, jour) {
   const traceExt = pts => pts.length > 1 ? `<path d="${pts.map(([t, v], i) => `${i ? "L" : "M"}${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}" fill="none" stroke="${C_TEMP}" stroke-width="2.2" stroke-linejoin="round"/>` : "";
   svg += traceExt(ext) + trace(sal.map(s => [s[0], s[1]]), "#ff8a3a", 2.4);
   if (jour === aujourdhui()) svg += `<line x1="${x(maintenant)}" x2="${x(maintenant)}" y1="${haut}" y2="${H - bas}" stroke="rgba(255,255,255,.35)" stroke-dasharray="3 3"/>`;
-  // zones de toucher : une par demi-heure
-  infos.jour = [];
-  for (let k = 0; k < 48; k++) {
-    const t0 = debut + k * 18e5, t1 = t0 + 18e5, tm = t0 + 9e5;
-    const e = ext.reduce((m, p) => Math.abs(p[0] - tm) < Math.abs((m || [Infinity])[0] - tm) ? p : m, null);
-    const s = sal.filter(p => p[0] >= t0 && p[0] < t1).pop();
-    const b = bandes.find(([a, z]) => a < t1 && z > t0);
-    const hh = `${pad(Math.floor(k / 2))}h${k % 2 ? "30" : "00"}`;
-    infos.jour.push(tm > maintenant ? "" : `<b>${hh}</b> · dehors ${e && Math.abs(e[0] - tm) < 3600e3 ? temp(e[1]) : "--"} ${s ? ` · salon ${temp(s[1])}` : ""}${b ? ` · 🔥 en chauffe${s && s[3] ? ` (puissance ${s[3]})` : ""}` : " · poêle à l'arrêt"}`);
-    svg += `<rect x="${x(t0)}" y="0" width="${x(t1) - x(t0)}" height="${H}" fill="transparent" data-gtap="jour:${k}" class="gzone"/>`;
-  }
+  // curseur : barre verticale et points, déplacés au doigt
+  svg += `<g class="gcurseur" style="display:none"><line y1="${haut}" y2="${H - bas}" stroke="#fff" stroke-width="1.2" opacity=".8"/>
+    <circle class="ce" r="4.5" fill="${C_TEMP}" stroke="#1b1f2e" stroke-width="2"/><circle class="cs" r="4.5" fill="#ff8a3a" stroke="#1b1f2e" stroke-width="2"/></g>`;
   svg += "</svg>";
   // détail des chauffes du jour
   const lignes = bandes.map(([a, b, c]) => {
@@ -448,11 +440,38 @@ function journee(d, jour) {
       <button type="button" class="gjour-titre" data-choisirjour="${jour}">${jour === aujourdhui() ? "Aujourd'hui" : date(jour).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: jour.slice(0, 4) === aujourdhui().slice(0, 4) ? undefined : "numeric" })} 📅</button>
       <button type="button" class="gbtn-ic" data-jour="${ajouterJours(jour, 1)}" ${apres ? "" : "disabled"}>›</button></div>
     ${legende([pastille(C_TEMP, `Dehors (${ville().nom})`), pastille("#ff8a3a", "Salon"), `<span><i style="background:rgba(240,147,43,.45);border-radius:2px"></i>Poêle en chauffe</span>`])}
-    ${svg}<div class="ginfo" id="info-jour">Touche la courbe pour lire une heure.</div>
+    ${svg}<div class="ginfo" id="info-jour">Touche ou fais glisser ton doigt sur la courbe pour lire une heure.</div>
     ${!sal.length ? `<div class="gpetit gcentre" style="margin-top:6px">Pas de relevé du salon ce jour-là (enregistrés toutes les 5 min depuis la mise à jour du relais).</div>` : ""}
     <div class="gtit" style="margin-top:14px">Chauffes de la journée</div>
     <div class="glist">${lignes.join("") || '<div class="gpetit">Aucune chauffe ce jour-là.</div>'}</div>
     <div class="gpetit" style="margin-top:10px">°C/h : degrés gagnés par heure de chauffe. Une chauffe lente le matin, avec la même température dehors, vient souvent des murs et des meubles refroidis pendant la nuit.</div>`;
+  brancherCurseur(d.querySelector(".gjour"), { debut, maintenant, ext, sal, bandes, x, y, W, g0, d0 }, d.querySelector("#info-jour"));
+}
+/** Barre verticale déplaçable au doigt : points sur les courbes et valeurs à l'instant choisi */
+function brancherCurseur(svg, D2, info) {
+  const { debut, maintenant, ext, sal, bandes, x, y, W, g0, d0 } = D2;
+  const grp = svg.querySelector(".gcurseur"), ligne = grp.querySelector("line"), ce = grp.querySelector(".ce"), cs = grp.querySelector(".cs");
+  const interExt = t => {                       // température extérieure interpolée entre deux heures
+    for (let i = 1; i < ext.length; i++) if (ext[i][0] >= t) { const [a, va] = ext[i - 1], [b, vb] = ext[i]; return va + (vb - va) * (t - a) / (b - a); }
+    return null;
+  };
+  const proche = t => { let m = null; for (const p of sal) if (Math.abs(p[0] - t) <= 8 * 60000 && (!m || Math.abs(p[0] - t) < Math.abs(m[0] - t))) m = p; return m; };
+  const placer = clientX => {
+    const r = svg.getBoundingClientRect(), vx = (clientX - r.left) / r.width * W;
+    let t = debut + (Math.min(Math.max(vx, g0), W - d0) - g0) / (W - g0 - d0) * 864e5;
+    t = Math.min(t, maintenant); t = Math.round(t / 3e5) * 3e5;           // pas de 5 minutes
+    const xx = x(t), e = interExt(t), s = proche(t), b = bandes.find(([a, z]) => a <= t && z >= t);
+    grp.style.display = "";
+    ligne.setAttribute("x1", xx); ligne.setAttribute("x2", xx);
+    ce.style.display = e === null ? "none" : ""; if (e !== null) { ce.setAttribute("cx", xx); ce.setAttribute("cy", y(e)); }
+    cs.style.display = s ? "" : "none"; if (s) { cs.setAttribute("cx", xx); cs.setAttribute("cy", y(s[1])); }
+    const hm = new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h");
+    info.innerHTML = `<b>${hm}</b> · <span style="color:${C_TEMP}">dehors ${e === null ? "--" : temp(Math.round(e * 10) / 10)}</span>${s ? ` · <span style="color:#ff8a3a">salon ${temp(s[1])}</span>` : ""}${b ? ` · 🔥 en chauffe${s && s[3] ? ` (puissance ${s[3]})` : ""}` : " · poêle à l'arrêt"}`;
+  };
+  let actif = false;
+  svg.addEventListener("pointerdown", e => { actif = true; placer(e.clientX); });
+  svg.addEventListener("pointermove", e => { if (actif || e.pointerType === "mouse") placer(e.clientX); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(n => svg.addEventListener(n, () => { actif = false; }));
 }
 async function ouvrirJournee(jour = aujourdhui()) {
   ouvrirFeuille(`<div class="dhead"><div class="gtete">${ic("📈", "ambre")}<h2>Journée</h2></div><button class="gbtn-ic" data-gfermer type="button" aria-label="Fermer">✕</button></div>
