@@ -216,7 +216,6 @@
   .jours-sel { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 6px; }
   .jours-sel button { padding: 10px 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font: inherit; font-weight: 700; font-size: 13px; }
   .jours-sel button.on { background: linear-gradient(135deg, var(--fire2), var(--fire)); color: #1a120b; border-color: transparent; }
-  .jours-sel button.pris { opacity: .45; }
   #progNom { width: 100%; margin-top: 6px; }
   #dlgProg .grid2 > .f { display: flex; flex-direction: column; }
   #dlgProg .grid2 > .f .stepper { margin-top: auto; }
@@ -758,7 +757,7 @@
 
   <div class="sub err" id="dlgErr"></div>
   <button class="save dirty" id="btnDlgSave" type="button">Enregistrer</button>
-  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 02/12 · 23h10</div>
+  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 02/12 · 22h38</div>
 </dialog>
 
 <div class="toast" id="toast"></div>
@@ -782,11 +781,12 @@
     <div class="grid2">
       <label class="f">De<input type="time" id="progDebut"></label>
       <label class="f">À<input type="time" id="progFin"></label>
-      <div class="f"><span><span class="ic">🔥</span>Allumer sous</span>
+      <div class="f"><span>🔥 Allumer sous</span>
         <div class="stepper"><button type="button" data-pt="min" data-pd="-0.5">−</button><output id="progMin">18</output><button type="button" data-pt="min" data-pd="0.5">+</button></div></div>
-      <div class="f"><span><span class="ic">❄︎</span>Éteindre au-dessus de</span>
+      <div class="f"><span>❄️ Couper au-delà</span>
         <div class="stepper"><button type="button" data-pt="max" data-pd="-0.5">−</button><output id="progMax">20</output><button type="button" data-pt="max" data-pd="0.5">+</button></div></div>
     </div>
+    <p class="hint" id="progNuit"></p>
     <p class="hint" id="progErr" style="color:var(--bad);min-height:1em"></p>
     <button class="save dirty" type="submit" id="progOk">Enregistrer le programme</button>
     <div class="two"><button class="save" type="button" data-fermer-prog>Annuler</button><button class="save danger" type="button" id="progSuppr" style="margin-top:0">Supprimer</button></div>
@@ -1259,7 +1259,25 @@ function lireProgrammes(r) {
 /** Jour de la semaine à Paris : 1 = lundi … 7 = dimanche */
 const jourSemParis = () => ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].findIndex(j => new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "short" }).format(new Date()).toLowerCase().startsWith(j)) + 1;
 const progsDuJour = () => progs.filter(p => p.actif !== false && p.jours.includes(jourSemParis())).sort((a, b) => a.debut < b.debut ? -1 : 1);
-const progEnCours = () => { const h = heureParisNow(); return progsDuJour().find(p => h >= p.debut && h < p.fin) || null; };
+/** Programme de nuit : se termine le lendemain (fin ≤ début), il commence les jours cochés */
+const deNuit = p => p.fin <= p.debut;
+function couvre(p, j, h) {
+  if (p.actif === false) return false;
+  const jp = j === 1 ? 7 : j - 1;
+  return deNuit(p) ? (p.jours.includes(j) && h >= p.debut) || (p.jours.includes(jp) && h < p.fin)
+    : p.jours.includes(j) && h >= p.debut && h < p.fin;
+}
+const progEnCours = () => { const j = jourSemParis(), h = heureParisNow(); return progs.find(p => couvre(p, j, h)) || null; };
+const minH = h => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
+/** Tranches de la semaine (en minutes depuis lundi 0h) couvertes par un programme */
+function tranches(p) {
+  const out = [], S = 7 * 1440, duree = (minH(p.fin) - minH(p.debut) + 1440) % 1440 || 1440;
+  for (const d of p.jours) {
+    const a = (d - 1) * 1440 + minH(p.debut), b = a + duree;
+    if (b > S) out.push([a, S], [0, b - S]); else out.push([a, b]);
+  }
+  return out;
+}
 const hLib = h => h.replace(":", "h");
 /** Prochain début de programme actif (aujourd'hui ou dans les 7 jours) */
 function prochainProg() {
@@ -1273,27 +1291,29 @@ function prochainProg() {
 }
 const joursLib = j => { const t = [...j].sort((a, b) => a - b).join(",");
   return t === "1,2,3,4,5,6,7" ? "Tous les jours" : t === "1,2,3,4,5" ? "Du lundi au vendredi" : t === "6,7" ? "Samedi et dimanche" : j.slice().sort((a, b) => a - b).map(k => JOURS_N[k - 1].slice(0, 3) + ".").join(" "); };
-const resumeProg = p => `${joursLib(p.jours)} · ${hLib(p.debut)}–${hLib(p.fin)} · ${fmt(p.min)}–${fmt(p.max)} °C`;
+const resumeProg = p => `${joursLib(p.jours)} · ${horairesLib(p)} · ${fmt(p.min)}–${fmt(p.max)} °C`;
 function dessinerProgs() {
   const enc = $("auto").checked ? progEnCours() : null;
   $("listeProgs").classList.toggle("eteints", !$("auto").checked);
   $("listeProgs").innerHTML = progs.length ? progs.map(p => `<div class="prog ${p.actif === false ? "off" : ""} ${enc && enc.id === p.id ? "encours" : ""}" data-prog="${esc(p.id)}">
       <div class="prog-txt"><b>${esc(p.nom)}${enc && enc.id === p.id ? '<span class="prog-badge">EN COURS</span>' : ""}</b>
         <div class="prog-jours">${JOURS_L.map((l, k) => `<i class="${p.jours.includes(k + 1) ? "on" : ""}">${l}</i>`).join("")}</div>
-        <small>${hLib(p.debut)} → ${hLib(p.fin)} · allumer sous ${fmt(p.min)} °C · éteindre au-dessus de ${fmt(p.max)} °C</small></div>
+        <small>${horairesLib(p)}<br>🔥 sous ${fmt(p.min)}&nbsp;°C · ❄️ au-delà de ${fmt(p.max)}&nbsp;°C</small></div>
       <label class="switch" data-stop><input type="checkbox" data-actif="${esc(p.id)}" ${p.actif === false ? "" : "checked"}><span class="slider"></span></label>
     </div>`).join("") : `<p class="hint">Aucun programme : le poêle ne s'allumera pas tout seul. Crée-en un avec « Nouveau ».</p>`;
 }
-/** Deux programmes actifs ne doivent pas se chevaucher le même jour */
+/** Deux programmes actifs ne doivent pas se chevaucher (nuits comprises) */
 function conflit(p, liste) {
   if (p.actif === false) return "";
+  const tp = tranches(p);
   for (const q of liste) {
     if (q.id === p.id || q.actif === false) continue;
-    const j = p.jours.find(k => q.jours.includes(k));
-    if (j && p.debut < q.fin && q.debut < p.fin) return `Chevauche « ${q.nom} » le ${JOURS_N[j - 1]} (${hLib(q.debut)}–${hLib(q.fin)})`;
+    for (const a of tp) for (const b of tranches(q))
+      if (a[0] < b[1] && b[0] < a[1]) return `Chevauche « ${q.nom} » le ${JOURS_N[Math.floor(Math.max(a[0], b[0]) / 1440)]} (${hLib(q.debut)} → ${hLib(q.fin)})`;
   }
   return "";
 }
+const horairesLib = p => `${hLib(p.debut)} → ${hLib(p.fin)}${deNuit(p) ? " le lendemain" : ""}`;
 async function sauverProgrammes(liste, texte) {
   await ecrireVariable("PROGRAMMES", JSON.stringify(liste));
   progs = liste; initial.PROGRAMMES = JSON.stringify(liste); dessinerProgs(); afficherAuto($("auto").checked);
@@ -1319,11 +1339,13 @@ let edition = null;   // programme en cours d'édition (copie)
 function ouvrirProg(p) {
   const nouveau = !p;
   if (nouveau) {
-    // part des réglages actuels : le programme en cours, sinon celui du jour, sinon le premier
-    const base = progEnCours() || progsDuJour()[0] || progs[0] || { debut: "06:30", fin: "22:00", min: 18, max: 20 };
-    const pris = new Set(progs.filter(q => q.actif !== false).flatMap(q => q.jours));
-    edition = { id: "p" + Date.now().toString(36), nom: `Programme ${progs.length + 1}`, jours: [1, 2, 3, 4, 5, 6, 7].filter(k => !pris.has(k)),
-      debut: base.debut, fin: base.fin, min: Number(base.min), max: Number(base.max), actif: true };
+    // part des réglages actuels : s'il y a déjà un programme actif, propose la plage complémentaire
+    // (après un programme de jour 06h30 → 22h00 : la nuit 22h00 → 06h30, mêmes jours)
+    const base = progEnCours() || progs.find(q => q.actif !== false);
+    edition = base
+      ? { id: "p" + Date.now().toString(36), nom: deNuit(base) ? "Jour" : "Nuit", jours: [...base.jours], debut: base.fin, fin: base.debut,
+          min: Number(base.min), max: Number(base.max), actif: true }
+      : { id: "p" + Date.now().toString(36), nom: "Jour", jours: [1, 2, 3, 4, 5, 6, 7], debut: "06:30", fin: "22:00", min: 18, max: 20, actif: true };
   } else edition = { ...p, jours: [...p.jours], min: Number(p.min), max: Number(p.max) };
   $("progTitre").textContent = nouveau ? "Nouveau programme" : "Modifier le programme";
   $("progSuppr").hidden = nouveau;
@@ -1333,12 +1355,13 @@ function ouvrirProg(p) {
   $("dlgProg").showModal();
 }
 function dessinerEdition() {
-  const autres = new Set(progs.filter(q => q.id !== edition.id && q.actif !== false).flatMap(q => q.jours));
-  $("progJours").innerHTML = JOURS_L.map((l, k) => `<button type="button" data-j="${k + 1}" class="${edition.jours.includes(k + 1) ? "on" : ""} ${autres.has(k + 1) ? "pris" : ""}" title="${JOURS_N[k]}">${l}</button>`).join("");
+  $("progJours").innerHTML = JOURS_L.map((l, k) => `<button type="button" data-j="${k + 1}" class="${edition.jours.includes(k + 1) ? "on" : ""}" title="${JOURS_N[k]}">${l}</button>`).join("");
   $("progMin").textContent = fmt(edition.min); $("progMax").textContent = fmt(edition.max);
   edition.debut = $("progDebut").value; edition.fin = $("progFin").value;
   $("progErr").textContent = !edition.jours.length ? "Choisis au moins un jour"
-    : !(edition.debut < edition.fin) ? "L'heure de début doit être avant l'heure de fin" : conflit(edition, progs);
+    : edition.debut === edition.fin ? "Le début et la fin doivent être différents" : conflit(edition, progs);
+  $("progNuit").textContent = edition.debut !== edition.fin && deNuit(edition)
+    ? `🌙 Programme de nuit : il commence les jours cochés à ${hLib(edition.debut)} et se termine le lendemain à ${hLib(edition.fin)}.` : "";
   $("progOk").disabled = !!$("progErr").textContent;
 }
 $("progJours").addEventListener("click", e => {
