@@ -199,6 +199,27 @@
   .gres-seuil { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 99px; background: rgba(224,72,72,.18); color: #ff8a8a; vertical-align: 2px; }
   .gres-coupe { grid-column: 1 / -1; margin-top: 8px; padding: 10px 12px; border-radius: 12px; font-size: 13px; background: rgba(224,72,72,.14); border: 1px solid rgba(224,72,72,.45); color: #ffb3b3; }
   .gres-btn { flex: none; padding: 10px 12px; border-radius: 12px; border: 0; font: inherit; font-weight: 700; font-size: 14px; color: #fff; background: linear-gradient(135deg, #2bc48a, #1d9468); }
+  .progs-tete { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; font-weight: 600; font-size: 14.5px; }
+  .btn-prog { padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; }
+  .progs { display: grid; gap: 8px; margin-top: 10px; }
+  .prog { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card2); cursor: pointer; }
+  .prog.off { opacity: .55; }
+  .progs.eteints .prog { filter: grayscale(.7); opacity: .6; }
+  .prog.encours { border-color: rgba(240,147,43,.55); box-shadow: inset 3px 0 0 var(--fire); }
+  .prog-txt { flex: 1; min-width: 0; }
+  .prog-txt b { display: block; font-size: 15px; }
+  .prog-txt small { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; }
+  .prog-badge { font-size: 11px; font-weight: 700; color: var(--fire); margin-left: 6px; }
+  .prog-jours { display: flex; gap: 3px; margin-top: 6px; }
+  .prog-jours i { font-style: normal; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; font-size: 11px; font-weight: 700; color: var(--muted); background: rgba(255,255,255,.04); }
+  .prog-jours i.on { background: linear-gradient(135deg, var(--fire2), var(--fire)); color: #1a120b; }
+  .jours-sel { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 6px; }
+  .jours-sel button { padding: 10px 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font: inherit; font-weight: 700; font-size: 13px; }
+  .jours-sel button.on { background: linear-gradient(135deg, var(--fire2), var(--fire)); color: #1a120b; border-color: transparent; }
+  .jours-sel button.pris { opacity: .45; }
+  #progNom { width: 100%; margin-top: 6px; }
+  #dlgProg .grid2 > .f { display: flex; flex-direction: column; }
+  #dlgProg .grid2 > .f .stepper { margin-top: auto; }
   .option-auto { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
   .ligne-switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600; font-size: 14.5px; }
   .option-auto .grid2[hidden], #absHint[hidden] { display: none; }
@@ -649,23 +670,8 @@
         <label class="switch"><input type="checkbox" id="auto"><span class="slider"></span></label>
       </div>
 
-      <div class="grid2">
-        <label class="f"><span class="ic">🔥</span>Allumer sous
-          <div class="stepper"><button data-t="min" data-d="-0.5">−</button><output id="vmin">18</output><button data-t="min" data-d="0.5">+</button></div>
-        </label>
-        <label class="f"><span class="ic">❄︎</span>Éteindre au-dessus de
-          <div class="stepper"><button data-t="max" data-d="-0.5">−</button><output id="vmax">20</output><button data-t="max" data-d="0.5">+</button></div>
-        </label>
-        <label class="f">De<input type="time" id="debut" value="06:30"></label>
-        <label class="f">À<input type="time" id="fin" value="22:00"></label>
-      </div>
-      <div class="option-auto">
-        <div class="ligne-switch"><span>📅 Horaires différents le week-end</span><label class="switch"><input type="checkbox" id="weOn"><span class="slider"></span></label></div>
-        <div class="grid2" id="weChamps" hidden>
-          <label class="f">Sam. et dim. de<input type="time" id="debutWE" value="08:00"></label>
-          <label class="f">À<input type="time" id="finWE" value="23:00"></label>
-        </div>
-      </div>
+      <div class="progs-tete"><span>📅 Programmes</span><button type="button" class="btn-prog" id="btnNouveauProg">＋ Nouveau</button></div>
+      <div id="listeProgs" class="progs"><p class="hint">Chargement…</p></div>
       <div class="option-auto">
         <div class="ligne-switch"><span>🧳 Mode absence (hors-gel)</span><label class="switch"><input type="checkbox" id="absOn"><span class="slider"></span></label></div>
         <div class="grid2" id="absChamps" hidden>
@@ -678,9 +684,9 @@
       </div>
       <div class="ligne-actions" id="actionsAuto">
         <button class="save annuler" id="btnCancelAuto">Annuler</button>
-        <button class="save" id="btnSave">Enregistrer les réglages</button>
+        <button class="save" id="btnSave">Enregistrer le mode absence</button>
       </div>
-      <p class="hint">Vérification toutes les 5 minutes par le relais. Le poêle est éteint à l'heure de fin.</p>
+      <p class="hint">Vérification toutes les 5 minutes par le relais. Pendant un programme, le poêle s'allume sous le minimum et s'éteint au-dessus du maximum ; il est éteint à l'heure de fin. Hors programme, il n'est pas touché.</p>
     </section>
 
     <section class="card">
@@ -752,7 +758,7 @@
 
   <div class="sub err" id="dlgErr"></div>
   <button class="save dirty" id="btnDlgSave" type="button">Enregistrer</button>
-  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 02/12 · 21h25</div>
+  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 02/12 · 23h10</div>
 </dialog>
 
 <div class="toast" id="toast"></div>
@@ -768,6 +774,25 @@
 </nav>
 <dialog id="gSheet"></dialog>
 <dialog id="picker" class="picker"></dialog>
+<dialog id="dlgProg">
+  <form method="dialog" id="formProg">
+    <div class="dhead"><h2 id="progTitre">Nouveau programme</h2><button class="icon-btn" type="button" data-fermer-prog aria-label="Fermer">✕</button></div>
+    <label class="f">Nom<input type="text" id="progNom" maxlength="30" autocomplete="off"></label>
+    <div class="f" style="margin-top:12px">Jours<div class="jours-sel" id="progJours"></div></div>
+    <div class="grid2">
+      <label class="f">De<input type="time" id="progDebut"></label>
+      <label class="f">À<input type="time" id="progFin"></label>
+      <div class="f"><span><span class="ic">🔥</span>Allumer sous</span>
+        <div class="stepper"><button type="button" data-pt="min" data-pd="-0.5">−</button><output id="progMin">18</output><button type="button" data-pt="min" data-pd="0.5">+</button></div></div>
+      <div class="f"><span><span class="ic">❄︎</span>Éteindre au-dessus de</span>
+        <div class="stepper"><button type="button" data-pt="max" data-pd="-0.5">−</button><output id="progMax">20</output><button type="button" data-pt="max" data-pd="0.5">+</button></div></div>
+    </div>
+    <p class="hint" id="progErr" style="color:var(--bad);min-height:1em"></p>
+    <button class="save dirty" type="submit" id="progOk">Enregistrer le programme</button>
+    <div class="two"><button class="save" type="button" data-fermer-prog>Annuler</button><button class="save danger" type="button" id="progSuppr" style="margin-top:0">Supprimer</button></div>
+  </form>
+</dialog>
+
 <dialog id="dlgMin">
   <form method="dialog" id="formMin">
     <div class="dhead"><h2 id="minTitre">🔥 Allumer avec minuterie</h2><button class="icon-btn" type="button" data-fermer-min aria-label="Fermer">✕</button></div>
@@ -787,7 +812,7 @@
 const $ = id => document.getElementById(id);
 const WF = "poele.yml";
 const DEFAUTS = { TEMP_MIN: "18", TEMP_MAX: "20", HEURE_DEBUT: "06:30", HEURE_FIN: "22:00",
-  HEURE_DEBUT_WE: "-", HEURE_FIN_WE: "-", ABSENCE_FIN: "-", HORS_GEL: "12" };
+  HEURE_DEBUT_WE: "-", HEURE_FIN_WE: "-", ABSENCE_FIN: "-", HORS_GEL: "12", PROGRAMMES: "-" };
 
 /* ---------- Stockage local (protégé) ---------- */
 const store = {
@@ -1145,31 +1170,27 @@ $("btnApplyPoele").addEventListener("click", () => {
 });
 
 /* ---------- Mode auto & réglages ---------- */
-const vals = { min: 18, max: 20 };
+const vals = { hg: 12 };
 let initial = {};
-function majSteppers() { $("vmin").textContent = fmt(vals.min); $("vmax").textContent = fmt(vals.max); $("vhg").textContent = fmt(vals.hg ?? 12); verifierModif(); }
+function majSteppers() { $("vhg").textContent = fmt(vals.hg ?? 12); verifierModif(); }
+/* Réglages enregistrés avec le bouton : mode absence et hors-gel (les programmes s'enregistrent tout seuls) */
 function courant() {
-  const we = $("weOn").checked, abs = $("absOn").checked;
-  return { TEMP_MIN: String(vals.min), TEMP_MAX: String(vals.max), HEURE_DEBUT: $("debut").value, HEURE_FIN: $("fin").value,
-    HEURE_DEBUT_WE: we ? $("debutWE").value : "-", HEURE_FIN_WE: we ? $("finWE").value : "-",
-    ABSENCE_FIN: abs && $("absFin").value ? $("absFin").value : "-", HORS_GEL: String(vals.hg ?? 12) };
+  const abs = $("absOn").checked;
+  return { ABSENCE_FIN: abs && $("absFin").value ? $("absFin").value : "-", HORS_GEL: String(vals.hg ?? 12) };
 }
 function majOptionsAuto() {
-  $("weChamps").hidden = !$("weOn").checked;
   $("absChamps").hidden = $("absHint").hidden = !$("absOn").checked;
   verifierModif();
 }
-["weOn", "absOn"].forEach(id => $(id).addEventListener("change", () => {
-  if (id === "absOn" && $("absOn").checked && !$("absFin").value) {
+$("absOn").addEventListener("change", () => {
+  if ($("absOn").checked && !$("absFin").value) {
     const d = new Date(); d.setDate(d.getDate() + 7);
     $("absFin").value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
   majOptionsAuto();
-}));
+});
 const heureOk = h => /^\d\d:\d\d$/.test(h || "");
 function appliquerOptionsAuto(r) {
-  $("weOn").checked = heureOk(r.HEURE_DEBUT_WE) && heureOk(r.HEURE_FIN_WE);
-  if ($("weOn").checked) { $("debutWE").value = r.HEURE_DEBUT_WE; $("finWE").value = r.HEURE_FIN_WE; }
   const abs = /^\d{4}-\d\d-\d\d$/.test(r.ABSENCE_FIN || "") && r.ABSENCE_FIN >= new Date().toISOString().slice(0, 10);
   $("absOn").checked = abs; $("absFin").value = abs ? r.ABSENCE_FIN : "";
   vals.hg = parseFloat(String(r.HORS_GEL || "12").replace(",", ".")) || 12;
@@ -1186,17 +1207,10 @@ document.querySelectorAll(".stepper button[data-d]").forEach(b => b.addEventList
   ev.preventDefault();
   const t = b.dataset.t; vals[t] = Math.round(((vals[t] ?? 12) + parseFloat(b.dataset.d)) * 2) / 2;
   if (t === "hg") vals.hg = Math.min(18, Math.max(5, vals.hg));
-  else if (vals.min >= vals.max) { if (t === "min") vals.max = vals.min + 0.5; else vals.min = vals.max - 0.5; }
   majSteppers();
 }));
-["debut", "fin", "debutWE", "finWE", "absFin"].forEach(id => $(id).addEventListener("input", verifierModif));
-$("btnCancelAuto").addEventListener("click", () => {
-  vals.min = parseFloat(String(initial.TEMP_MIN).replace(",", "."));
-  vals.max = parseFloat(String(initial.TEMP_MAX).replace(",", "."));
-  $("debut").value = initial.HEURE_DEBUT; $("fin").value = initial.HEURE_FIN;
-  appliquerOptionsAuto(initial);
-  majSteppers();
-});
+$("absFin").addEventListener("input", verifierModif);
+$("btnCancelAuto").addEventListener("click", () => { appliquerOptionsAuto(initial); majSteppers(); });
 
 async function chargerReglages() {
   const lus = { ...DEFAUTS };
@@ -1204,36 +1218,161 @@ async function chargerReglages() {
     try { lus[k] = (await gh(`/actions/variables/${k}`)).value; } catch (e) { if (!e.notFound) throw e; }
   }));
   initial = lus;
-  vals.min = parseFloat(lus.TEMP_MIN.replace(",", ".")); vals.max = parseFloat(lus.TEMP_MAX.replace(",", "."));
-  $("debut").value = lus.HEURE_DEBUT; $("fin").value = lus.HEURE_FIN;
+  progs = lireProgrammes(lus);
   appliquerOptionsAuto(lus);
   // une absence terminée compte comme « pas d'absence » (évite un faux « modifié »)
   if (!$("absOn").checked) initial.ABSENCE_FIN = "-";
-  majSteppers();
+  majSteppers(); dessinerProgs(); afficherAuto($("auto").checked);
 }
 
 async function enregistrerReglages() {
   const c = courant();
-  if (!c.HEURE_DEBUT || !c.HEURE_FIN || c.HEURE_DEBUT >= c.HEURE_FIN) return toast("L'heure de début doit être avant l'heure de fin");
-  if (c.HEURE_DEBUT_WE !== "-" && c.HEURE_DEBUT_WE >= c.HEURE_FIN_WE) return toast("Week-end : l'heure de début doit être avant l'heure de fin");
   $("btnSave").disabled = true;
   try {
-    const LIB = { TEMP_MIN: ["Allumer sous", " °C"], TEMP_MAX: ["Éteindre au-dessus de", " °C"], HEURE_DEBUT: ["Début", ""], HEURE_FIN: ["Fin", ""],
-      HEURE_DEBUT_WE: ["Début le week-end", ""], HEURE_FIN_WE: ["Fin le week-end", ""], ABSENCE_FIN: ["Absence jusqu'au", ""], HORS_GEL: ["Hors-gel", " °C"] };
-    const lib = (k, v) => v === "-" ? (k === "ABSENCE_FIN" ? "aucune" : "comme la semaine") : k === "ABSENCE_FIN" ? new Date(v + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : fmt(v);
+    const lib = v => v === "-" ? "aucune" : new Date(v + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
     const changes = [];
     for (const [k, v] of Object.entries(c)) {
       if (v === initial[k]) continue;
       await ecrireVariable(k, v);
-      if (k === "ABSENCE_FIN") changes.push(v === "-" ? "Mode absence désactivé" : `Mode absence jusqu'au ${lib(k, v)}`);
-      else changes.push(`${LIB[k][0]} ${lib(k, initial[k])} → ${lib(k, v)}${v === "-" ? "" : LIB[k][1]}`);
+      if (k === "ABSENCE_FIN") changes.push(v === "-" ? "Mode absence désactivé" : `Mode absence jusqu'au ${lib(v)}`);
+      else changes.push(`Hors-gel ${fmt(initial[k])} → ${fmt(v)} °C`);
     }
-    initial = c; verifierModif(); toast("✓ Réglages enregistrés");
+    Object.assign(initial, c); verifierModif(); toast("✓ Réglages enregistrés");
     if (changes.length) annoncer(`Mode automatique : ${changes.join(" · ")}`);
     if (changes.length) lancer("reglages", changes.join(" · ")).then(() => setTimeout(chargerHisto, 40000)).catch(() => {});
   } catch (err) { toast(err.message); }
   verifierModif();
 }
+
+/* ---------- Programmes du mode automatique ----------
+   Variable PROGRAMMES (JSON) : [{ id, nom, jours: [1..7] (1 = lundi), debut, fin, min, max, actif }]
+   Lue par le relais toutes les 5 minutes. Sans elle, on part des anciens réglages (plage unique + week-end). */
+const JOURS_L = ["L", "M", "M", "J", "V", "S", "D"], JOURS_N = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+let progs = [];
+function lireProgrammes(r) {
+  try { const l = JSON.parse(r.PROGRAMMES); if (Array.isArray(l)) return l.filter(p => p && heureOk(p.debut) && heureOk(p.fin) && Array.isArray(p.jours)); } catch {}
+  const we = heureOk(r.HEURE_DEBUT_WE) && heureOk(r.HEURE_FIN_WE), num = x => parseFloat(String(x).replace(",", "."));
+  const l = [{ id: "p1", nom: we ? "Semaine" : "Tous les jours", jours: we ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 7], debut: r.HEURE_DEBUT, fin: r.HEURE_FIN, min: num(r.TEMP_MIN), max: num(r.TEMP_MAX), actif: true }];
+  if (we) l.push({ id: "p2", nom: "Week-end", jours: [6, 7], debut: r.HEURE_DEBUT_WE, fin: r.HEURE_FIN_WE, min: num(r.TEMP_MIN), max: num(r.TEMP_MAX), actif: true });
+  return l;
+}
+/** Jour de la semaine à Paris : 1 = lundi … 7 = dimanche */
+const jourSemParis = () => ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].findIndex(j => new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "short" }).format(new Date()).toLowerCase().startsWith(j)) + 1;
+const progsDuJour = () => progs.filter(p => p.actif !== false && p.jours.includes(jourSemParis())).sort((a, b) => a.debut < b.debut ? -1 : 1);
+const progEnCours = () => { const h = heureParisNow(); return progsDuJour().find(p => h >= p.debut && h < p.fin) || null; };
+const hLib = h => h.replace(":", "h");
+/** Prochain début de programme actif (aujourd'hui ou dans les 7 jours) */
+function prochainProg() {
+  const j0 = jourSemParis(), h = heureParisNow();
+  for (let d = 0; d < 8; d++) {
+    const j = (j0 - 1 + d) % 7 + 1;
+    const p = progs.filter(q => q.actif !== false && q.jours.includes(j) && (d > 0 || q.debut > h)).sort((a, b) => a.debut < b.debut ? -1 : 1)[0];
+    if (p) return { p, quand: `${d === 0 ? "à" : d === 1 ? "demain à" : JOURS_N[j - 1] + " à"} ${hLib(p.debut)}` };
+  }
+  return null;
+}
+const joursLib = j => { const t = [...j].sort((a, b) => a - b).join(",");
+  return t === "1,2,3,4,5,6,7" ? "Tous les jours" : t === "1,2,3,4,5" ? "Du lundi au vendredi" : t === "6,7" ? "Samedi et dimanche" : j.slice().sort((a, b) => a - b).map(k => JOURS_N[k - 1].slice(0, 3) + ".").join(" "); };
+const resumeProg = p => `${joursLib(p.jours)} · ${hLib(p.debut)}–${hLib(p.fin)} · ${fmt(p.min)}–${fmt(p.max)} °C`;
+function dessinerProgs() {
+  const enc = $("auto").checked ? progEnCours() : null;
+  $("listeProgs").classList.toggle("eteints", !$("auto").checked);
+  $("listeProgs").innerHTML = progs.length ? progs.map(p => `<div class="prog ${p.actif === false ? "off" : ""} ${enc && enc.id === p.id ? "encours" : ""}" data-prog="${esc(p.id)}">
+      <div class="prog-txt"><b>${esc(p.nom)}${enc && enc.id === p.id ? '<span class="prog-badge">EN COURS</span>' : ""}</b>
+        <div class="prog-jours">${JOURS_L.map((l, k) => `<i class="${p.jours.includes(k + 1) ? "on" : ""}">${l}</i>`).join("")}</div>
+        <small>${hLib(p.debut)} → ${hLib(p.fin)} · allumer sous ${fmt(p.min)} °C · éteindre au-dessus de ${fmt(p.max)} °C</small></div>
+      <label class="switch" data-stop><input type="checkbox" data-actif="${esc(p.id)}" ${p.actif === false ? "" : "checked"}><span class="slider"></span></label>
+    </div>`).join("") : `<p class="hint">Aucun programme : le poêle ne s'allumera pas tout seul. Crée-en un avec « Nouveau ».</p>`;
+}
+/** Deux programmes actifs ne doivent pas se chevaucher le même jour */
+function conflit(p, liste) {
+  if (p.actif === false) return "";
+  for (const q of liste) {
+    if (q.id === p.id || q.actif === false) continue;
+    const j = p.jours.find(k => q.jours.includes(k));
+    if (j && p.debut < q.fin && q.debut < p.fin) return `Chevauche « ${q.nom} » le ${JOURS_N[j - 1]} (${hLib(q.debut)}–${hLib(q.fin)})`;
+  }
+  return "";
+}
+async function sauverProgrammes(liste, texte) {
+  await ecrireVariable("PROGRAMMES", JSON.stringify(liste));
+  progs = liste; initial.PROGRAMMES = JSON.stringify(liste); dessinerProgs(); afficherAuto($("auto").checked);
+  toast("✓ " + texte);
+  annoncer(`Mode automatique : ${texte}`);
+  lancer("reglages", texte).then(() => setTimeout(chargerHisto, 40000)).catch(() => {});
+}
+$("listeProgs").addEventListener("change", async e => {
+  const id = e.target.dataset.actif; if (!id) return;
+  const liste = progs.map(p => p.id === id ? { ...p, actif: e.target.checked } : p), p = liste.find(x => x.id === id);
+  const c = conflit(p, liste);
+  if (c) { e.target.checked = !e.target.checked; return toast(c); }
+  try { await sauverProgrammes(liste, `Programme « ${p.nom} » ${p.actif ? "activé" : "désactivé"}`); }
+  catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
+});
+$("listeProgs").addEventListener("click", e => {
+  if (e.target.closest("[data-stop]")) return;
+  const el = e.target.closest("[data-prog]"); if (el) ouvrirProg(progs.find(p => p.id === el.dataset.prog));
+});
+$("btnNouveauProg").addEventListener("click", () => ouvrirProg(null));
+
+let edition = null;   // programme en cours d'édition (copie)
+function ouvrirProg(p) {
+  const nouveau = !p;
+  if (nouveau) {
+    // part des réglages actuels : le programme en cours, sinon celui du jour, sinon le premier
+    const base = progEnCours() || progsDuJour()[0] || progs[0] || { debut: "06:30", fin: "22:00", min: 18, max: 20 };
+    const pris = new Set(progs.filter(q => q.actif !== false).flatMap(q => q.jours));
+    edition = { id: "p" + Date.now().toString(36), nom: `Programme ${progs.length + 1}`, jours: [1, 2, 3, 4, 5, 6, 7].filter(k => !pris.has(k)),
+      debut: base.debut, fin: base.fin, min: Number(base.min), max: Number(base.max), actif: true };
+  } else edition = { ...p, jours: [...p.jours], min: Number(p.min), max: Number(p.max) };
+  $("progTitre").textContent = nouveau ? "Nouveau programme" : "Modifier le programme";
+  $("progSuppr").hidden = nouveau;
+  $("progNom").value = edition.nom; $("progDebut").value = edition.debut; $("progFin").value = edition.fin;
+  dessinerEdition();
+  document.documentElement.classList.add("bloque");
+  $("dlgProg").showModal();
+}
+function dessinerEdition() {
+  const autres = new Set(progs.filter(q => q.id !== edition.id && q.actif !== false).flatMap(q => q.jours));
+  $("progJours").innerHTML = JOURS_L.map((l, k) => `<button type="button" data-j="${k + 1}" class="${edition.jours.includes(k + 1) ? "on" : ""} ${autres.has(k + 1) ? "pris" : ""}" title="${JOURS_N[k]}">${l}</button>`).join("");
+  $("progMin").textContent = fmt(edition.min); $("progMax").textContent = fmt(edition.max);
+  edition.debut = $("progDebut").value; edition.fin = $("progFin").value;
+  $("progErr").textContent = !edition.jours.length ? "Choisis au moins un jour"
+    : !(edition.debut < edition.fin) ? "L'heure de début doit être avant l'heure de fin" : conflit(edition, progs);
+  $("progOk").disabled = !!$("progErr").textContent;
+}
+$("progJours").addEventListener("click", e => {
+  const j = Number(e.target.dataset.j); if (!j) return;
+  edition.jours = edition.jours.includes(j) ? edition.jours.filter(k => k !== j) : [...edition.jours, j].sort((a, b) => a - b);
+  dessinerEdition();
+});
+document.querySelectorAll("#dlgProg [data-pt]").forEach(b => b.addEventListener("click", () => {
+  const t = b.dataset.pt; edition[t] = Math.min(30, Math.max(5, Math.round((edition[t] + parseFloat(b.dataset.pd)) * 2) / 2));
+  if (edition.min >= edition.max) { if (t === "min") edition.max = edition.min + 0.5; else edition.min = edition.max - 0.5; }
+  dessinerEdition();
+}));
+["progDebut", "progFin"].forEach(id => $(id).addEventListener("change", dessinerEdition));
+document.querySelectorAll("[data-fermer-prog]").forEach(b => b.addEventListener("click", () => $("dlgProg").close()));
+$("dlgProg").addEventListener("click", e => { if (e.target === $("dlgProg")) $("dlgProg").close(); });
+$("dlgProg").addEventListener("close", () => document.documentElement.classList.remove("bloque"));
+$("formProg").addEventListener("submit", async e => {
+  e.preventDefault(); dessinerEdition(); if ($("progOk").disabled) return;
+  edition.nom = $("progNom").value.trim() || "Programme";
+  const existe = progs.some(p => p.id === edition.id);
+  const liste = existe ? progs.map(p => p.id === edition.id ? edition : p) : [...progs, edition];
+  $("progOk").disabled = true;
+  try {
+    await sauverProgrammes(liste, `Programme « ${edition.nom} » ${existe ? "modifié" : "créé"} (${resumeProg(edition)})`);
+    $("dlgProg").close();
+  } catch (err) { toast(err.message); $("progOk").disabled = false; }
+});
+$("progSuppr").addEventListener("click", async () => {
+  const p = progs.find(x => x.id === edition.id); if (!p) return;
+  if (!$("progSuppr").classList.contains("danger-plein")) { $("progSuppr").classList.add("danger-plein"); $("progSuppr").textContent = "Confirmer"; return; }
+  try { await sauverProgrammes(progs.filter(x => x.id !== p.id), `Programme « ${p.nom} » supprimé`); $("dlgProg").close(); }
+  catch (err) { toast(err.message); }
+});
+$("dlgProg").addEventListener("close", () => { $("progSuppr").classList.remove("danger-plein"); $("progSuppr").textContent = "Supprimer"; });
 
 async function ecrireVariable(k, v) {
   try {
@@ -1245,7 +1384,15 @@ async function ecrireVariable(k, v) {
 }
 function afficherAuto(actif) {
   $("auto").checked = actif;
-  $("autoTxt").textContent = actif ? "Le thermostat surveille la température" : "Désactivé : le poêle ne s'allume plus tout seul";
+  let t = "Désactivé : le poêle ne s'allume plus tout seul";
+  if (actif) {
+    const enc = progEnCours(), suiv = prochainProg();
+    t = absenceEnCours() ? "Mode absence : seul le hors-gel est surveillé"
+      : enc ? `« ${enc.nom} » en cours jusqu'à ${hLib(enc.fin)} (${fmt(enc.min)}–${fmt(enc.max)} °C)`
+      : suiv ? `Aucun programme en cours · prochain : « ${suiv.p.nom} » ${suiv.quand}` : "Aucun programme actif";
+  }
+  $("autoTxt").textContent = t;
+  if (typeof dessinerProgs === "function") dessinerProgs();
 }
 async function chargerAuto() {
   let v = "on";
@@ -1526,10 +1673,8 @@ function ameliorerChamp(input, opts = {}) {
   });
 }
 window.ameliorerChamp = ameliorerChamp;
-ameliorerChamp($("debut"), { titre: "Début de la plage automatique", pas: 5 });
-ameliorerChamp($("fin"), { titre: "Fin de la plage automatique", pas: 5 });
-ameliorerChamp($("debutWE"), { titre: "Début le samedi et le dimanche", pas: 5 });
-ameliorerChamp($("finWE"), { titre: "Fin le samedi et le dimanche", pas: 5 });
+ameliorerChamp($("progDebut"), { titre: "Début du programme", pas: 5 });
+ameliorerChamp($("progFin"), { titre: "Fin du programme", pas: 5 });
 ameliorerChamp($("absFin"), { titre: "Absent jusqu'au (inclus)", vide: "Choisir une date" });
 
 /* ---------- Minuterie : allumage en dehors de la plage du mode automatique ---------- */
@@ -1547,17 +1692,10 @@ setInterval(majJaugeRes, 60000);
 const heureParisNow = () => new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
 const hhmm = d => d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h");
 const dureeLib = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? " " + String(m % 60).padStart(2, "0") : ""}`;
-function plageAujourdhui() {
-  const r = initial.HEURE_DEBUT ? initial : DEFAUTS;
-  const j = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "short" }).format(new Date());
-  const we = /^(sam|dim)/i.test(j) && heureOk(r.HEURE_DEBUT_WE) && heureOk(r.HEURE_FIN_WE);
-  return we ? { debut: r.HEURE_DEBUT_WE, fin: r.HEURE_FIN_WE } : { debut: r.HEURE_DEBUT, fin: r.HEURE_FIN };
-}
+const plagesLib = () => progsDuJour().map(p => `${hLib(p.debut)} – ${hLib(p.fin)}`).join(", ");
 const absenceEnCours = () => { const r = initial.HEURE_DEBUT ? initial : DEFAUTS; return /^\d{4}-\d\d-\d\d$/.test(r.ABSENCE_FIN || "") && r.ABSENCE_FIN >= new Date().toISOString().slice(0, 10); };
-function horsPlage() {
-  const p = plageAujourdhui(), h = heureParisNow();
-  return absenceEnCours() || h < p.debut || h >= p.fin;
-}
+function horsPlage() { return absenceEnCours() || !progEnCours(); }
+setInterval(() => afficherAuto($("auto").checked), 60000);
 function afficherMinuterie(m) {
   minuterie = m || {};
   const actif = !!(minuterie.fin && minuterie.fin > Date.now());
@@ -1595,12 +1733,12 @@ function majMinConsigne() {
 $("minCMoins").addEventListener("click", () => { if (minConsigne !== null) { minConsigne = Math.max(7, minConsigne - 0.5); majMinConsigne(); majMinFin(); } });
 $("minCPlus").addEventListener("click", () => { if (minConsigne !== null) { minConsigne = Math.min(40, minConsigne + 0.5); majMinConsigne(); majMinFin(); } });
 function ouvrirMinuterie() {
-  const r = plageAujourdhui(), autoOff = !$("auto").checked;
+  const pl = plagesLib(), autoOff = !$("auto").checked;
   $("minTitre").textContent = autoOff ? "🔥 Allumer (mode auto désactivé)" : "🔥 Allumer hors de la plage";
   $("minIntro").textContent = autoOff
     ? "Le mode automatique est désactivé : personne n'éteindrait le poêle. Choisis combien de temps le laisser allumé."
     : absenceEnCours() ? "Le mode absence est actif : seul le hors-gel est surveillé. Choisis combien de temps laisser le poêle allumé."
-    : `Il est ${heureParisNow().replace(":", "h")}, en dehors de la plage automatique (${r.debut.replace(":", "h")} – ${r.fin.replace(":", "h")}). Personne ne l'éteindrait : choisis combien de temps le laisser allumé.`;
+    : `Il est ${heureParisNow().replace(":", "h")}, en dehors des programmes ${pl ? `(aujourd'hui : ${pl})` : "(aucun aujourd'hui)"}. Personne ne l'éteindrait : choisis combien de temps le laisser allumé.`;
   consigneActuelle = dernierEtat && dernierEtat.consigne !== null && dernierEtat.consigne !== undefined ? Number(dernierEtat.consigne) : null;
   minConsigne = consigneActuelle; majMinConsigne();
   $("minDurees").innerHTML = [30, 60, 90, 120, 150, 180].map(m => `<button type="button" data-m="${m}">${dureeLib(m)}</button>`).join("");
