@@ -199,6 +199,9 @@
   .gres-seuil { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 99px; background: rgba(224,72,72,.18); color: #ff8a8a; vertical-align: 2px; }
   .gres-coupe { grid-column: 1 / -1; margin-top: 8px; padding: 10px 12px; border-radius: 12px; font-size: 13px; background: rgba(224,72,72,.14); border: 1px solid rgba(224,72,72,.45); color: #ffb3b3; }
   .gres-btn { flex: none; padding: 10px 12px; border-radius: 12px; border: 0; font: inherit; font-weight: 700; font-size: 14px; color: #fff; background: linear-gradient(135deg, #2bc48a, #1d9468); }
+  .thermo-choix { margin-top: 14px; }
+  .thermo-choix[hidden] { display: none; }
+  .thermo-choix select { background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 14px; max-width: 55%; }
   .progs-tete { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; font-weight: 600; font-size: 14.5px; }
   .btn-prog { padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; }
   .progs { display: grid; gap: 8px; margin-top: 10px; }
@@ -623,6 +626,7 @@
       </div>
       <div class="alerte" id="alerte"></div>
       <div class="meta" id="maj">Pas encore de relevé</div>
+      <div class="meta" id="sourceTemp"></div>
       <div class="meta" id="derniere"></div>
 
       <div class="actions">
@@ -669,6 +673,9 @@
         <label class="switch"><input type="checkbox" id="auto"><span class="slider"></span></label>
       </div>
 
+      <div class="ligne-switch thermo-choix" id="thermoLigne" hidden><span>🌡️ Température du salon</span>
+        <select id="choixThermo"><option value="">Sonde du poêle</option></select></div>
+      <p class="hint" id="thermoInfo" hidden></p>
       <div class="progs-tete"><span>📅 Programmes</span><button type="button" class="btn-prog" id="btnNouveauProg">＋ Nouveau</button></div>
       <div id="listeProgs" class="progs"><p class="hint">Chargement…</p></div>
       <div class="option-auto">
@@ -757,7 +764,7 @@
 
   <div class="sub err" id="dlgErr"></div>
   <button class="save dirty" id="btnDlgSave" type="button">Enregistrer</button>
-  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 02/12 · 22h38</div>
+  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 06/12 · 19h11</div>
 </dialog>
 
 <div class="toast" id="toast"></div>
@@ -916,6 +923,9 @@ function afficher(e) {
   $("temp").innerHTML = `${fmt(e.temperature)}<sup>°C</sup>`;
   $("consigne").textContent = `${fmt(e.consigne)} °C`;
   $("maj").textContent = `Relevé ${depuis(e.horodatage)}`;
+  $("sourceTemp").textContent = e.thermometre
+    ? `🌡️ ${e.thermometre}${typeof e.humidite === "number" ? ` · ${e.humidite} % d'humidité` : ""}${typeof e.temperature_poele === "number" ? ` · sonde du poêle ${fmt(e.temperature_poele)} °C` : ""}`
+    : e.thermometre_absent ? `⚠️ ${e.thermometre_absent} sans nouvelles : sonde du poêle utilisée` : "";
   $("derniere").textContent = e.action && !/^(Consigne|Puissance|Ventilation)/.test(e.action) ? `Dernière action : ${e.action}` : "";
   majBoutons();
   rendrePoele(e);
@@ -1211,6 +1221,31 @@ document.querySelectorAll(".stepper button[data-d]").forEach(b => b.addEventList
 }));
 $("absFin").addEventListener("input", verifierModif);
 $("btnCancelAuto").addEventListener("click", () => { appliquerOptionsAuto(initial); majSteppers(); });
+
+/* ---------- Thermomètre de la maison (envoyé par le Raspberry Pi « Ma Maison ») ---------- */
+async function chargerThermos() {
+  if (!cfg.relais) return;
+  try {
+    const s = await relais("/sonde");
+    $("thermoLigne").hidden = !s.l.length && !s.choix;
+    $("choixThermo").innerHTML = `<option value="">Sonde du poêle</option>` + s.l.map(t =>
+      `<option value="${esc(t.id)}">${esc(t.nom)}${typeof t.temperature === "number" ? ` · ${fmt(t.temperature)} °C` : ""}</option>`).join("");
+    $("choixThermo").value = s.choix || "";
+    const nom = (s.l.find(t => t.id === s.choix) || {}).nom;
+    $("thermoInfo").hidden = !s.choix;
+    $("thermoInfo").textContent = !s.choix ? "" : s.frais
+      ? `Le mode automatique, les alertes et les courbes utilisent « ${nom} ». Si le thermomètre ne donne plus de nouvelles pendant 12 min, la sonde du poêle reprend le relais.`
+      : `⚠️ Aucune nouvelle du Raspberry Pi depuis ${depuis(new Date(s.t).toISOString())} : la sonde du poêle est utilisée en attendant.`;
+  } catch (e) { console.log("thermomètres", e.message); }
+}
+$("choixThermo").addEventListener("change", async () => {
+  const id = $("choixThermo").value || null;
+  try {
+    await relais("/sonde/choix", { id, qui: cfg.qui });
+    toast(id ? `✓ Le salon est lu sur « ${$("choixThermo").selectedOptions[0].textContent.split(" · ")[0]} »` : "✓ Le salon est lu sur la sonde du poêle");
+    chargerThermos(); lireDirect();
+  } catch (e) { toast(e.message); chargerThermos(); }
+});
 
 async function chargerReglages() {
   const lus = { ...DEFAUTS };
@@ -1811,7 +1846,7 @@ async function demarrer() {
   if (ok) setTimeout(resynchroniserNotifs, 3000);
   if (!ok) return;
   try {
-    await Promise.all([chargerEtat(), chargerAuto(), chargerReglages(), chargerHisto()]);
+    await Promise.all([chargerEtat(), chargerAuto(), chargerReglages(), chargerHisto(), chargerThermos()]);
     lireDirect();
     majNotif();
   } catch (err) { toast(err.message); }
