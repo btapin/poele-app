@@ -764,7 +764,7 @@
 
   <div class="sub err" id="dlgErr"></div>
   <button class="save dirty" id="btnDlgSave" type="button">Enregistrer</button>
-  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 06/12 · 19h11</div>
+  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 07/12 · 21h10</div>
 </dialog>
 
 <div class="toast" id="toast"></div>
@@ -923,8 +923,7 @@ function afficher(e) {
   $("temp").innerHTML = `${fmt(e.temperature)}<sup>°C</sup>`;
   $("consigne").textContent = `${fmt(e.consigne)} °C`;
   $("maj").textContent = `Relevé ${depuis(e.horodatage)}`;
-  $("sourceTemp").textContent = e.thermometre
-    ? `🌡️ ${e.thermometre}${typeof e.humidite === "number" ? ` · ${e.humidite} % d'humidité` : ""}${typeof e.temperature_poele === "number" ? ` · sonde du poêle ${fmt(e.temperature_poele)} °C` : ""}`
+  $("sourceTemp").textContent = e.thermometre ? `${e.thermometre} : ${fmt(e.temperature)} °C`
     : e.thermometre_absent ? `⚠️ ${e.thermometre_absent} sans nouvelles : sonde du poêle utilisée` : "";
   $("derniere").textContent = e.action && !/^(Consigne|Puissance|Ventilation)/.test(e.action) ? `Dernière action : ${e.action}` : "";
   majBoutons();
@@ -1229,7 +1228,7 @@ async function chargerThermos() {
     const s = await relais("/sonde");
     $("thermoLigne").hidden = !s.l.length && !s.choix;
     $("choixThermo").innerHTML = `<option value="">Sonde du poêle</option>` + s.l.map(t =>
-      `<option value="${esc(t.id)}">${esc(t.nom)}${typeof t.temperature === "number" ? ` · ${fmt(t.temperature)} °C` : ""}</option>`).join("");
+      `<option value="${esc(t.id)}">${esc(t.nom)}</option>`).join("");
     $("choixThermo").value = s.choix || "";
     const nom = (s.l.find(t => t.id === s.choix) || {}).nom;
     $("thermoInfo").hidden = !s.choix;
@@ -1242,7 +1241,7 @@ $("choixThermo").addEventListener("change", async () => {
   const id = $("choixThermo").value || null;
   try {
     await relais("/sonde/choix", { id, qui: cfg.qui });
-    toast(id ? `✓ Le salon est lu sur « ${$("choixThermo").selectedOptions[0].textContent.split(" · ")[0]} »` : "✓ Le salon est lu sur la sonde du poêle");
+    toast(id ? `✓ Le salon est lu sur « ${$("choixThermo").selectedOptions[0].textContent} »` : "✓ Le salon est lu sur la sonde du poêle");
     chargerThermos(); lireDirect();
   } catch (e) { toast(e.message); chargerThermos(); }
 });
