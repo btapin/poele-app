@@ -718,7 +718,7 @@ function vueTableau() {
     });
   }
   const totalGraphe = cols.reduce((x, c) => x + Object.values(c.valeurs).reduce((a, b) => a + b, 0), 0);
-  h += `<section class="gcarte orangee" data-bloc="graphe"><div class="gligne2">${ic("🔥", "orange")}<select class="gselect" id="gGraphe">${choix.map(([id, l]) => `<option value="${id}" ${etat.graphe === id ? "selected" : ""}>${l}</option>`).join("")}</select>
+  h += `<section class="gcarte orangee" data-bloc="graphe"><div class="gligne2">${ic("🔥", "orange")}<select class="gselect" id="gGraphe" data-titre="Graphique">${choix.map(([id, l]) => `<option value="${id}" ${etat.graphe === id ? "selected" : ""}>${l}</option>`).join("")}</select>
       <span class="gbadge orange">${sacsTxt(totalGraphe)}</span></div>
       ${barres(cols, { cle: "tab", cles: clesPoeles(), etiquettes: !["30j", "mois"].includes(etat.graphe) })}${legende(legendePoeles())}
       ${avecChauffe() ? panneauHeures(periodes, { cle: "tabh", etiquettes: !["30j", "mois"].includes(etat.graphe) }) : ""}</section>`;
@@ -877,7 +877,7 @@ function vueStats() {
   const acS = D.achats.filter(a => anneeSaison(a.date) === sel);
   const mois = moisSaison(sel), couts = coutsBrulages();
   const premierMois = (a, m) => `${a}-${pad(m)}`;
-  let h = `<div class="gpilule"><span>📅</span><select id="gSaisonStats">${saisons.slice().reverse().map(a => `<option value="${a}" ${a === sel ? "selected" : ""}>Saison ${a === saisonCourante() ? "courante" : nomSaison(a)} : ${MOIS[R().saisonDebut - 1]} ${a} - ${MOIS[R().saisonFin - 1]} ${a + 1}</option>`).join("")}</select></div>`;
+  let h = `<div class="gpilule"><span>📅</span><select id="gSaisonStats" data-titre="Saison">${saisons.slice().reverse().map(a => `<option value="${a}" ${a === sel ? "selected" : ""}>Saison ${a === saisonCourante() ? "courante" : nomSaison(a)} : ${MOIS[R().saisonDebut - 1]} ${a} - ${MOIS[R().saisonFin - 1]} ${a + 1}</option>`).join("")}</select></div>`;
 
   // 1. Mois par mois, comparé à la saison précédente, avec la température
   const sacs = etat.statMois === "sacs";
@@ -1018,6 +1018,39 @@ function vueStats() {
         ${meteo ? groupes.map(([lib, f]) => { const l = cycles.filter(f), v = moy(l); return `<div class="gdl"><span>${lib}</span><span>${v ? `<b>+${nb(v)} °C/h</b> · ${minPour(v)} min pour +1,5 °C <small class="gpetit">(${l.length})</small>` : '<span class="gpetit">pas encore de données</span>'}</span></div>`; }).join("") : ""}
         <div class="gpetit" style="margin-top:6px">Si la vitesse baisse nettement à température extérieure égale, le poêle s'encrasse peut-être (brasier, échangeur, vitre).</div></section>`;
     }
+
+    // prix du demi-degré : pour monter (vitesse de chauffe réelle) et pour maintenir (chauffe quotidienne selon l'écart avec dehors)
+    const rs = rendementSalon(), prix = prixMoyenGlobal();
+    if (cycles.length >= 3 && rs.parSac && prix) {
+      const parMin = prix / (rs.parSac * 60);                                   // € par minute de chauffe
+      // montée : chaque chauffe est découpée en pas de 0,5 °C, même durée pour chaque pas (montée régulière)
+      const tranches = {};
+      for (const c of cycles) {
+        const mPas = 30 / ((c.tempFin - c.tempDebut) / (c.minutes / 60));        // minutes pour +0,5 °C
+        for (let t = Math.floor(c.tempDebut * 2) / 2; t + 0.5 <= c.tempFin + 1e-9; t += 0.5) {
+          const k = Math.floor(t); (tranches[k] = tranches[k] || []).push(mPas);
+        }
+      }
+      const lignes = Object.keys(tranches).map(Number).sort((a, b) => a - b).filter(k => tranches[k].length >= 3);
+      const moyM = l => l.reduce((x, v) => x + v, 0) / l.length;
+      const montee = moyM(Object.values(tranches).flat());
+      // maintien : minutes de chauffe par jour ÷ écart intérieur-extérieur, sur les jours passés du journal
+      const tInt = cycles.reduce((x, c) => x + c.tempFin, 0) / cycles.length;
+      let mTot = 0, ecarts = 0;
+      for (let j = dj; j < auj2; j = ajouterJours(j, 1)) {
+        const te = meteo && meteo.jours[j];
+        if (te === undefined || te === null) continue;
+        mTot += somme(ch.filter(c => c.jour === j), c => c.minutes); ecarts += Math.max(0.5, tInt - te);
+      }
+      const parJour = ecarts ? 0.5 * mTot / ecarts : null;                      // minutes de plus par jour pour +0,5 °C
+      h += `<section class="gcarte"><div class="gtete">${ic("💶", "ambre")}<div><b>Prix du demi-degré</b><div class="gpetit">Ce que coûte 0,5 °C de plus dans le salon</div></div></div>
+        <div class="gtuiles trois"><div class="gmini"><span>Pour monter</span><b>${euros(montee * parMin)}</b><small>${Math.round(montee)} min</small></div>
+        <div class="gmini"><span>Pour garder</span><b>${parJour !== null ? euros(parJour * parMin) : "--"}</b><small>par jour</small></div>
+        <div class="gmini"><span>Sur un mois</span><b>${parJour !== null ? euros(parJour * parMin * 30) : "--"}</b><small>${parJour !== null ? duree(Math.round(parJour * 30)) : ""}</small></div></div>
+        <div class="gpetit" style="margin:8px 0 2px">Pour monter de 0,5 °C, selon la température du salon&nbsp;:</div>
+        ${lignes.map(k => { const m = moyM(tranches[k]); return `<div class="gdl"><span style="white-space:nowrap">${k} → ${k + 1} °C</span><span><b>${euros(m * parMin)}</b> · ${Math.round(m)} min</span></div>`; }).join("")}
+        <div class="gpetit" style="margin-top:6px">Base : ${euros(prix)} le sac et ${nb(rs.parSac)} h de chauffe par sac, soit ${euros(parMin * 60)} l'heure. Le maintien est estimé sur les jours passés : il coûte plus cher quand il fait froid dehors.</div></section>`;
+    }
   }
 
   // 6. Prix moyen par saison + évolution
@@ -1098,7 +1131,7 @@ function vueGrand(d) {
   const total = cols.reduce((x, c) => x + Object.values(c.valeurs).reduce((a, b) => a + b, 0), 0);
   d.querySelector("#gGrandCorps").innerHTML = `
     <div class="gseg">${[["sacs", "🔥 Sacs brûlés"], ["euros", "€ Coût brûlé"]].map(([id, l]) => `<button type="button" data-gstatmois="${id}" class="${etat.statMois === id ? "sel" + (id === "euros" ? " bleu" : "") : ""}">${l}</button>`).join("")}</div>
-    <div class="gligne2"><div class="gpilule" style="margin:0"><span>📅</span><select id="gGrandSaison">${saisons.slice().reverse().map(a => `<option value="${a}" ${a === sel ? "selected" : ""}>Saison ${nomSaison(a)}</option>`).join("")}</select></div>
+    <div class="gligne2"><div class="gpilule" style="margin:0"><span>📅</span><select id="gGrandSaison" data-titre="Saison">${saisons.slice().reverse().map(a => `<option value="${a}" ${a === sel ? "selected" : ""}>Saison ${nomSaison(a)}</option>`).join("")}</select></div>
       <button type="button" class="gmeteo${etat.meteoGraphe ? " sel" : ""}" data-gmeteo="1">🌡️ Météo ${etat.meteoGraphe ? "✓" : ""}</button></div>
     ${legende([pastille(C_PASSE, nomSaison(prec)), ...(sacs ? cles.map(k => pastille(COULEUR[k], `${nomSaison(sel)}${cles.length > 1 ? " · " + courtPoele(k) : ""}`)) : [pastille(C_EUROS, nomSaison(sel))]),
       ...(temps ? [pastille("#7f9cc9", `°C ${nomSaison(prec)}`, true), pastille(C_TEMP, `°C ${nomSaison(sel)}`)] : [])])}

@@ -161,6 +161,21 @@
   .pk-pt.n1 { background: #ffd98a; } .pk-pt.n2 { background: #f57a22; } .pk-pt.n3 { background: #d9361a; }
   .pk-leg { display: flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: wrap; margin-top: 8px; font-size: 11.5px; color: #8f97b3; }
   .pk-leg .pk-pt { position: static; margin: 0 0 0 6px; }
+  /* listes : toutes les <select> s'ouvrent dans notre fenêtre (choisirOption), jamais dans celle d'Android */
+  select { pointer-events: none; }
+  select:not(:disabled) { -webkit-appearance: none; appearance: none; padding-right: 26px !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a9a2b8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important; background-position: right 8px center !important; }
+  .pk-liste { display: grid; gap: 6px; max-height: 56vh; overflow-y: auto; margin: 6px -4px 0; padding: 2px 4px; overscroll-behavior: contain; }
+  .pk-liste button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 13px 14px; border-radius: 14px;
+    border: 1px solid var(--line); background: var(--card2); color: var(--text); font: inherit; font-size: 15.5px; font-weight: 600; }
+  .pk-liste button.sel { background: linear-gradient(135deg, var(--fire2), var(--fire)); color: #1a120b; border-color: transparent; }
+  .pk-liste button.sel::after { content: "✓"; font-weight: 800; }
+  .pk-liste button:disabled { opacity: .35; }
+  .picker.g .pk-liste button { background: #252a3c; border-color: rgba(140,150,190,.16); color: #eef1fa; }
+  .picker.g .pk-liste button.sel { background: linear-gradient(135deg, #5a82ff, #3d5bdc); color: #fff; }
+  .pk-liste .pk-groupe { font-size: 12px; color: var(--muted); padding: 6px 4px 0; }
+  .pk-boutons.seul { grid-template-columns: 1fr; }
   .minfin.err { color: var(--bad); }
   /* Jauge du réservoir */
   .gres { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; margin-top: 12px; }
@@ -764,7 +779,7 @@
 
   <div class="sub err" id="dlgErr"></div>
   <button class="save dirty" id="btnDlgSave" type="button">Enregistrer</button>
-  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 07/12 · 21h10</div>
+  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 07/12 · 21h31</div>
 </dialog>
 
 <div class="toast" id="toast"></div>
@@ -1730,6 +1745,58 @@ function ameliorerChamp(input, opts = {}) {
   });
 }
 window.ameliorerChamp = ameliorerChamp;
+
+/* ---------- Listes : fenêtre maison à la place de la liste d'Android ----------
+   Toutes les <select> de l'appli, actuelles et futures : elles ne reçoivent plus le toucher (CSS),
+   un appui dans leur zone ouvre choisirOption(). Le thème Granulés est pris automatiquement. */
+function titreListe(sel) {
+  if (sel.dataset.titre) return sel.dataset.titre;
+  const lab = sel.closest("label, .f, .gchamp, .ligne-switch");
+  const t = lab ? [...lab.childNodes].filter(n => n.nodeType === 3 || (n.nodeType === 1 && !n.matches("select, .stepper, input, button")))
+    .map(n => n.textContent).join(" ").replace(/\s+/g, " ").trim() : "";
+  return t || "Choisir";
+}
+function choisirOption(sel) {
+  return new Promise(resolve => {
+    picker.className = "picker " + (sel.closest("#vueGranules, #gSheet, .g") ? "g" : "");
+    let liste = "";
+    for (const el of sel.children) {
+      if (el.tagName === "OPTGROUP") {
+        liste += `<div class="pk-groupe">${esc(el.label)}</div>` + [...el.children].map(o => ligneOption(o, sel)).join("");
+      } else if (el.tagName === "OPTION" && !el.hidden) liste += ligneOption(el, sel);
+    }
+    picker.innerHTML = `<div class="pk-titre">${esc(titreListe(sel))}</div><div class="pk-liste">${liste}</div>
+      <div class="pk-boutons seul"><button type="button" data-x>Annuler</button></div>`;
+    let fini = false;
+    const finir = v => { if (fini) return; fini = true; picker.close(); resolve(v); };
+    picker.querySelectorAll("[data-o]").forEach(b => b.addEventListener("click", () => finir(sel.options[Number(b.dataset.o)].value)));
+    picker.querySelector("[data-x]").addEventListener("click", () => finir(null));
+    picker.addEventListener("close", () => finir(null), { once: true });
+    document.documentElement.classList.add("bloque");
+    picker.showModal();
+    const choisi = picker.querySelector(".pk-liste .sel");
+    if (choisi) choisi.scrollIntoView({ block: "center" });
+  });
+}
+function ligneOption(o, sel) {
+  return `<button type="button" data-o="${o.index}" class="${o.index === sel.selectedIndex ? "sel" : ""}" ${o.disabled ? "disabled" : ""}>${esc(o.textContent)}</button>`;
+}
+document.addEventListener("click", async e => {
+  if (e.target.closest && e.target.closest("#picker")) return;
+  const x = e.clientX, y = e.clientY;
+  const sel = [...document.querySelectorAll("select")].find(s => {
+    if (s.disabled || !s.offsetParent) return false;
+    const r = s.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  });
+  const dessus = sel && document.elementFromPoint(x, y);           // pas une liste cachée sous une fenêtre ouverte
+  if (!sel || !dessus || !dessus.contains(sel)) return;
+  e.preventDefault(); e.stopPropagation();
+  const v = await choisirOption(sel);
+  if (v === null || v === sel.value) return;
+  sel.value = v;
+  sel.dispatchEvent(new Event("input", { bubbles: true })); sel.dispatchEvent(new Event("change", { bubbles: true }));
+}, true);
 ameliorerChamp($("progDebut"), { titre: "Début du programme", pas: 5 });
 ameliorerChamp($("progFin"), { titre: "Fin du programme", pas: 5 });
 ameliorerChamp($("absFin"), { titre: "Absent jusqu'au (inclus)", vide: "Choisir une date" });
