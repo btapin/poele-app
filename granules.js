@@ -1043,8 +1043,9 @@ function vueStats() {
           <div class="gpetit" style="margin-bottom:6px">Température dehors :</div>
           <div class="gchips">${choixExt.map(([v, l]) => `<button data-gdehorsprix="${v === null ? "" : v}" class="${(etat.dehorsPrix ?? null) === v ? "sel bleu" : ""}">${l}</button>`).join("")}</div>
           <div class="gtable-prix"><span></span><span>1 h</span><span>1 jour</span><span>1 mois</span>
+          ${(() => { const d = 0.5 * k * parMin; return `<span class="delta">+ ½ °C</span><span class="delta">+${nb(d / 24 * 100)} ct</span><span class="delta">+${euros(d)}</span><span class="delta">+${euros(d * 30)}</span>`; })()}
           ${temps.map(t => { const d = parJour(t); return `<b>${nb(t)} °C</b><span>${euros(d / 24)}</span><span>${euros(d)}</span><span><b>${Math.round(d * 30)} €</b></span>`; }).join("")}</div>
-          <div class="gpetit" style="margin-top:8px">Chaque demi-degré de plus coûte environ <b>${euros(0.5 * k * parMin * 30)}</b> par mois. Base : ${euros(prix)} le sac, ${nb(rs.parSac)} h de chauffe par sac (${euros(parMin * 60)} l'heure) et ${Math.round(k)} min de chauffe par jour pour chaque degré d'écart avec dehors, mesurés sur tes jours passés. C'est une estimation : elle s'affinera avec l'hiver.</div></section>`;
+          <div class="gpetit" style="margin-top:8px">La ligne « + ½ °C » donne l'écart entre deux lignes : il est le même partout, chaque demi-degré ajoute la même durée de chauffe. Base : ${euros(prix)} le sac, ${nb(rs.parSac)} h de chauffe par sac (${euros(parMin * 60)} l'heure) et ${Math.round(k)} min de chauffe par jour pour chaque degré d'écart avec dehors, mesurés sur tes jours passés. C'est une estimation : elle s'affinera avec l'hiver.</div></section>`;
       }
     }
   }

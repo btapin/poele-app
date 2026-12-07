@@ -580,6 +580,9 @@
   .gtable-prix > :nth-child(4n+1) { text-align: left; }
   .gtable-prix > :nth-child(-n+4) { font-size: 12px; color: var(--gmuet, #8f97b3); border-bottom-color: transparent; padding-bottom: 2px; }
   .gtable-prix > :nth-last-child(-n+4) { border-bottom: 0; }
+  .gtable-prix > .delta { color: #ffb15c; font-weight: 700; font-size: 13.5px; background: rgba(255,160,60,.1); border-bottom: 0; margin: 2px 0 4px; }
+  .gtable-prix > .delta:nth-child(4n+1) { border-radius: 10px 0 0 10px; padding-left: 10px; }
+  .gtable-prix > .delta:nth-child(4n) { border-radius: 0 10px 10px 0; padding-right: 10px; }
   .gdl:last-child { border-bottom: 0; } .gdl b { font-size: 17px; } .gdl b.vert { color: #3fd29a; }
   .gbloc .gtit { margin-bottom: 4px; color: var(--gtexte); font-weight: 600; }
   .gformule { margin-top: 10px; padding: 10px; border-radius: 12px; text-align: center; font-weight: 600; color: #ff9a4a; background: rgba(0,0,0,.3); border: 1px solid rgba(255,122,47,.35); }
@@ -784,7 +787,7 @@
 
   <div class="sub err" id="dlgErr"></div>
   <button class="save dirty" id="btnDlgSave" type="button">Enregistrer</button>
-  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 07/12 · 22h26</div>
+  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 07/12 · 22h29</div>
 </dialog>
 
 <div class="toast" id="toast"></div>
