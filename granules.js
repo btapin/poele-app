@@ -1019,37 +1019,33 @@ function vueStats() {
         <div class="gpetit" style="margin-top:6px">Si la vitesse baisse nettement à température extérieure égale, le poêle s'encrasse peut-être (brasier, échangeur, vitre).</div></section>`;
     }
 
-    // prix du demi-degré : pour monter (vitesse de chauffe réelle) et pour maintenir (chauffe quotidienne selon l'écart avec dehors)
+    // prix de la température : ce que coûte un salon tenu à 16 °C, 16,5 °C… pendant 1 h, 1 jour, 1 mois.
+    // Modèle : le temps de chauffe nécessaire est proportionnel à l'écart entre le salon et dehors
+    // (déperditions). Le coefficient vient des jours passés : minutes de chauffe ÷ écart moyen du jour.
     const rs = rendementSalon(), prix = prixMoyenGlobal();
-    if (cycles.length >= 3 && rs.parSac && prix) {
+    if (rs.parSac && prix && meteo) {
       const parMin = prix / (rs.parSac * 60);                                   // € par minute de chauffe
-      // montée : chaque chauffe est découpée en pas de 0,5 °C, même durée pour chaque pas (montée régulière)
-      const tranches = {};
-      for (const c of cycles) {
-        const mPas = 30 / ((c.tempFin - c.tempDebut) / (c.minutes / 60));        // minutes pour +0,5 °C
-        for (let t = Math.floor(c.tempDebut * 2) / 2; t + 0.5 <= c.tempFin + 1e-9; t += 0.5) {
-          const k = Math.floor(t); (tranches[k] = tranches[k] || []).push(mPas);
-        }
-      }
-      const lignes = Object.keys(tranches).map(Number).sort((a, b) => a - b).filter(k => tranches[k].length >= 3);
-      const moyM = l => l.reduce((x, v) => x + v, 0) / l.length;
-      const montee = moyM(Object.values(tranches).flat());
-      // maintien : minutes de chauffe par jour ÷ écart intérieur-extérieur, sur les jours passés du journal
-      const tInt = cycles.reduce((x, c) => x + c.tempFin, 0) / cycles.length;
       let mTot = 0, ecarts = 0;
       for (let j = dj; j < auj2; j = ajouterJours(j, 1)) {
-        const te = meteo && meteo.jours[j];
-        if (te === undefined || te === null) continue;
-        mTot += somme(ch.filter(c => c.jour === j), c => c.minutes); ecarts += Math.max(0.5, tInt - te);
+        const te = meteo.jours[j], lj = ch.filter(c => c.jour === j && typeof c.tempDebut === "number" && typeof c.tempFin === "number");
+        if (te === undefined || te === null || !lj.length) continue;
+        const tIn = lj.reduce((x, c) => x + (c.tempDebut + c.tempFin) / 2, 0) / lj.length;   // température moyenne du salon ce jour-là
+        mTot += somme(ch.filter(c => c.jour === j), c => c.minutes); ecarts += Math.max(0.5, tIn - te);
       }
-      const parJour = ecarts ? 0.5 * mTot / ecarts : null;                      // minutes de plus par jour pour +0,5 °C
-      h += `<section class="gcarte"><div class="gtete">${ic("💶", "ambre")}<div><b>Prix du demi-degré</b><div class="gpetit">Ce que coûte 0,5 °C de plus dans le salon</div></div></div>
-        <div class="gtuiles trois"><div class="gmini"><span>Pour monter</span><b>${euros(montee * parMin)}</b><small>${Math.round(montee)} min</small></div>
-        <div class="gmini"><span>Pour garder</span><b>${parJour !== null ? euros(parJour * parMin) : "--"}</b><small>par jour</small></div>
-        <div class="gmini"><span>Sur un mois</span><b>${parJour !== null ? euros(parJour * parMin * 30) : "--"}</b><small>${parJour !== null ? duree(Math.round(parJour * 30)) : ""}</small></div></div>
-        <div class="gpetit" style="margin:8px 0 2px">Pour monter de 0,5 °C, selon la température du salon&nbsp;:</div>
-        ${lignes.map(k => { const m = moyM(tranches[k]); return `<div class="gdl"><span style="white-space:nowrap">${k} → ${k + 1} °C</span><span><b>${euros(m * parMin)}</b> · ${Math.round(m)} min</span></div>`; }).join("")}
-        <div class="gpetit" style="margin-top:6px">Base : ${euros(prix)} le sac et ${nb(rs.parSac)} h de chauffe par sac, soit ${euros(parMin * 60)} l'heure. Le maintien est estimé sur les jours passés : il coûte plus cher quand il fait froid dehors.</div></section>`;
+      const k = ecarts ? mTot / ecarts : null;                                  // minutes de chauffe par jour et par °C d'écart
+      const j14 = [...Array(14).keys()].map(n => meteo.jours[ajouterJours(auj2, -1 - n)]).filter(t => typeof t === "number");
+      const tExt = etat.dehorsPrix ?? (j14.length ? j14.reduce((x, t) => x + t, 0) / j14.length : null);
+      if (k && tExt !== null) {
+        const parJour = t => Math.max(0, t - tExt) * k * parMin;                // € par jour pour tenir t °C
+        const temps = []; for (let t = 16; t <= 21 + 1e-9; t += 0.5) temps.push(t);
+        const choixExt = [[null, `Récent ${nb(j14.reduce((x, t) => x + t, 0) / Math.max(1, j14.length), 0)} °C`], [0, "0 °C"], [5, "5 °C"], [10, "10 °C"]];
+        h += `<section class="gcarte" data-bloc="prixtemp"><div class="gtete">${ic("💶", "ambre")}<div><b>Prix de la température</b><div class="gpetit">Ce que coûte le salon tenu à chaque température</div></div></div>
+          <div class="gpetit" style="margin-bottom:6px">Température dehors :</div>
+          <div class="gchips">${choixExt.map(([v, l]) => `<button data-gdehorsprix="${v === null ? "" : v}" class="${(etat.dehorsPrix ?? null) === v ? "sel bleu" : ""}">${l}</button>`).join("")}</div>
+          <div class="gtable-prix"><span></span><span>1 h</span><span>1 jour</span><span>1 mois</span>
+          ${temps.map(t => { const d = parJour(t); return `<b>${nb(t)} °C</b><span>${euros(d / 24)}</span><span>${euros(d)}</span><span><b>${Math.round(d * 30)} €</b></span>`; }).join("")}</div>
+          <div class="gpetit" style="margin-top:8px">Chaque demi-degré de plus coûte environ <b>${euros(0.5 * k * parMin * 30)}</b> par mois. Base : ${euros(prix)} le sac, ${nb(rs.parSac)} h de chauffe par sac (${euros(parMin * 60)} l'heure) et ${Math.round(k)} min de chauffe par jour pour chaque degré d'écart avec dehors, mesurés sur tes jours passés. C'est une estimation : elle s'affinera avec l'hiver.</div></section>`;
+      }
     }
   }
 
@@ -1559,6 +1555,7 @@ $("vueGranules").addEventListener("click", ev => {
   if (ds.gmeteo) { etat.meteoGraphe = !etat.meteoGraphe; store.set("g.meteoGraphe", etat.meteoGraphe ? "oui" : "non"); return rendreBloc("mois"); }
   if (ds.gheat) { etat.heatMode = ds.gheat; store.set("g.heat", ds.gheat); return rendreBloc("intensite"); }
   if (ds.gmarqueprix) { etat.marquePrix = ds.gmarqueprix; return rendreBloc("prix"); }
+  if (ds.gdehorsprix !== undefined) { etat.dehorsPrix = ds.gdehorsprix === "" ? null : Number(ds.gdehorsprix); return rendreBloc("prixtemp"); }
   if (ds.gdetail) return detail(ds.gdetail);
   if (ds.gagrandir) return ouvrirGrand();
   if (ds.gremplir) return remplirReservoir();
