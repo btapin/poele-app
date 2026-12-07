@@ -575,14 +575,15 @@
   .gmodtete h2 { font-size: 22px !important; }
   .gbloc { padding: 12px 14px; margin-top: 12px; border-radius: 18px; background: rgba(255,255,255,.05); border: 1px solid var(--gbord); }
   .gdl { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; font-size: 15px; border-bottom: 1px solid var(--gbord); }
-  .gtable-prix { display: grid; grid-template-columns: auto 1fr 1fr 1fr; gap: 0; margin-top: 10px; font-size: 14.5px; }
+  .gtable-prix { display: grid; grid-template-columns: auto 1fr 1fr 1fr 1.15fr; gap: 0; margin-top: 10px; font-size: 14px; }
   .gtable-prix > * { padding: 7px 4px; border-bottom: 1px solid var(--gbord); text-align: right; white-space: nowrap; }
-  .gtable-prix > :nth-child(4n+1) { text-align: left; }
-  .gtable-prix > :nth-child(-n+4) { font-size: 12px; color: var(--gmuet, #8f97b3); border-bottom-color: transparent; padding-bottom: 2px; }
-  .gtable-prix > :nth-last-child(-n+4) { border-bottom: 0; }
-  .gtable-prix > .delta { color: #ffb15c; font-weight: 700; font-size: 13.5px; background: rgba(255,160,60,.1); border-bottom: 0; margin: 2px 0 4px; }
-  .gtable-prix > .delta:nth-child(4n+1) { border-radius: 10px 0 0 10px; padding-left: 10px; }
-  .gtable-prix > .delta:nth-child(4n) { border-radius: 0 10px 10px 0; padding-right: 10px; }
+  .gtable-prix > :nth-child(5n+1) { text-align: left; }
+  .gtable-prix > :nth-child(-n+5) { font-size: 11.5px; color: var(--gmuet, #8f97b3); border-bottom-color: transparent; padding-bottom: 2px; white-space: normal; }
+  .gtable-prix > :nth-last-child(-n+5) { border-bottom: 0; }
+  .gtable-prix [data-grefprix] { cursor: pointer; }
+  .gtable-prix .ref { background: rgba(79,124,255,.16); }
+  .gtable-prix b.ref { border-radius: 10px 0 0 10px; } .gtable-prix .ecart.ref { border-radius: 0 10px 10px 0; color: #9fb6ff; font-weight: 700; }
+  .gtable-prix .ecart { font-weight: 700; } .gtable-prix .ecart.plus { color: #ffb15c; } .gtable-prix .ecart.moins { color: #3fd29a; }
   .gdl:last-child { border-bottom: 0; } .gdl b { font-size: 17px; } .gdl b.vert { color: #3fd29a; }
   .gbloc .gtit { margin-bottom: 4px; color: var(--gtexte); font-weight: 600; }
   .gformule { margin-top: 10px; padding: 10px; border-radius: 12px; text-align: center; font-weight: 600; color: #ff9a4a; background: rgba(0,0,0,.3); border: 1px solid rgba(255,122,47,.35); }
@@ -787,7 +788,7 @@
 
   <div class="sub err" id="dlgErr"></div>
   <button class="save dirty" id="btnDlgSave" type="button">Enregistrer</button>
-  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 07/12 · 22h29</div>
+  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 07/12 · 22h40</div>
 </dialog>
 
 <div class="toast" id="toast"></div>
@@ -1967,6 +1968,6 @@ document.querySelectorAll("[data-nav]").forEach(b => b.addEventListener("click",
 demarrer();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
-<script src="granules.js"></script>
+<script src="granules.js?v=0712-22h40"></script>
 </body>
 </html>

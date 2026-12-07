@@ -27,6 +27,7 @@ const etat = {
   poele: store.get("g.poele") || "tous",
   portee: store.get("g.portee") || "saison",
   graphe: store.get("g.graphe") || "7j", moyenne: "7j", filtreHisto: "tous", saisonStats: null, ouverts: new Set(),
+  refPrix: store.get("g.refPrix") ? Number(store.get("g.refPrix")) : null,
   entPoele: "salon", heatMode: store.get("g.heat") || "sacs", meteoGraphe: store.get("g.meteoGraphe") !== "non", statSaison: "brules", statMois: "sacs",
 };
 
@@ -1036,16 +1037,20 @@ function vueStats() {
       const j14 = [...Array(14).keys()].map(n => meteo.jours[ajouterJours(auj2, -1 - n)]).filter(t => typeof t === "number");
       const tExt = etat.dehorsPrix ?? (j14.length ? j14.reduce((x, t) => x + t, 0) / j14.length : null);
       if (k && tExt !== null) {
+        // température de référence : celle choisie, sinon la température moyenne atteinte en fin de chauffe
+        const finMoy = ch.filter(c => typeof c.tempFin === "number").slice(-20);
+        const refPrix = etat.refPrix ?? Math.min(21, Math.max(16, Math.round((finMoy.length ? finMoy.reduce((x, c) => x + c.tempFin, 0) / finMoy.length : 19) * 2) / 2));
         const parJour = t => Math.max(0, t - tExt) * k * parMin;                // € par jour pour tenir t °C
         const temps = []; for (let t = 16; t <= 21 + 1e-9; t += 0.5) temps.push(t);
         const choixExt = [[null, `Récent ${nb(j14.reduce((x, t) => x + t, 0) / Math.max(1, j14.length), 0)} °C`], [0, "0 °C"], [5, "5 °C"], [10, "10 °C"]];
         h += `<section class="gcarte" data-bloc="prixtemp"><div class="gtete">${ic("💶", "ambre")}<div><b>Prix de la température</b><div class="gpetit">Ce que coûte le salon tenu à chaque température</div></div></div>
           <div class="gpetit" style="margin-bottom:6px">Température dehors :</div>
           <div class="gchips">${choixExt.map(([v, l]) => `<button data-gdehorsprix="${v === null ? "" : v}" class="${(etat.dehorsPrix ?? null) === v ? "sel bleu" : ""}">${l}</button>`).join("")}</div>
-          <div class="gtable-prix"><span></span><span>1 h</span><span>1 jour</span><span>1 mois</span>
-          ${(() => { const d = 0.5 * k * parMin; return `<span class="delta">+ ½ °C</span><span class="delta">+${nb(d / 24 * 100)} ct</span><span class="delta">+${euros(d)}</span><span class="delta">+${euros(d * 30)}</span>`; })()}
-          ${temps.map(t => { const d = parJour(t); return `<b>${nb(t)} °C</b><span>${euros(d / 24)}</span><span>${euros(d)}</span><span><b>${Math.round(d * 30)} €</b></span>`; }).join("")}</div>
-          <div class="gpetit" style="margin-top:8px">La ligne « + ½ °C » donne l'écart entre deux lignes : il est le même partout, chaque demi-degré ajoute la même durée de chauffe. Base : ${euros(prix)} le sac, ${nb(rs.parSac)} h de chauffe par sac (${euros(parMin * 60)} l'heure) et ${Math.round(k)} min de chauffe par jour pour chaque degré d'écart avec dehors, mesurés sur tes jours passés. C'est une estimation : elle s'affinera avec l'hiver.</div></section>`;
+          <div class="gpetit" style="margin-top:10px">Touche ta température actuelle : les autres lignes montrent ce que coûte de monter ou de baisser le seuil.</div>
+          <div class="gtable-prix"><span></span><span>1 h</span><span>1 jour</span><span>1 mois</span><span>Écart / mois</span>
+          ${temps.map(t => { const d = parJour(t), ref = Math.abs(t - refPrix) < 1e-9, e = (d - parJour(refPrix)) * 30;
+            return `<b data-grefprix="${t}" class="${ref ? "ref" : ""}">${nb(t)} °C</b><span data-grefprix="${t}" class="${ref ? "ref" : ""}">${euros(d / 24)}</span><span data-grefprix="${t}" class="${ref ? "ref" : ""}">${euros(d)}</span><span data-grefprix="${t}" class="${ref ? "ref" : ""}"><b>${Math.round(d * 30)} €</b></span><span data-grefprix="${t}" class="ecart ${ref ? "ref" : e > 0 ? "plus" : "moins"}">${ref ? "actuel" : `${e > 0 ? "+" : "−"}${Math.round(Math.abs(e))} €`}</span>`; }).join("")}</div>
+          <div class="gpetit" style="margin-top:8px">Chaque demi-degré ajoute environ <b>${euros(0.5 * k * parMin * 30)}</b> par mois, quelle que soit la température de départ. Base : ${euros(prix)} le sac, ${nb(rs.parSac)} h de chauffe par sac (${euros(parMin * 60)} l'heure) et ${Math.round(k)} min de chauffe par jour pour chaque degré d'écart avec dehors, mesurés sur tes jours passés. C'est une estimation : elle s'affinera avec l'hiver.</div></section>`;
       }
     }
   }
@@ -1545,7 +1550,7 @@ $("vueGranules").addEventListener("click", ev => {
     if (el && infos[cle]) { el.innerHTML = infos[cle][i] || ""; el.classList.toggle("vide", !infos[cle][i]); }
     return;
   }
-  const t = ev.target.closest("button, [data-gedit], summary"); if (!t) return;
+  const t = ev.target.closest("button, [data-gedit], [data-grefprix], summary"); if (!t) return;
   const ds = t.dataset;
   if (ds.gpoele) { etat.poele = ds.gpoele; store.set("g.poele", ds.gpoele); return rendre(); }
   if (ds.gportee) { etat.portee = ds.gportee; store.set("g.portee", ds.gportee); return rendre(); }
@@ -1556,6 +1561,7 @@ $("vueGranules").addEventListener("click", ev => {
   if (ds.gmeteo) { etat.meteoGraphe = !etat.meteoGraphe; store.set("g.meteoGraphe", etat.meteoGraphe ? "oui" : "non"); return rendreBloc("mois"); }
   if (ds.gheat) { etat.heatMode = ds.gheat; store.set("g.heat", ds.gheat); return rendreBloc("intensite"); }
   if (ds.gmarqueprix) { etat.marquePrix = ds.gmarqueprix; return rendreBloc("prix"); }
+  if (ds.grefprix) { etat.refPrix = Number(ds.grefprix); store.set("g.refPrix", ds.grefprix); return rendreBloc("prixtemp"); }
   if (ds.gdehorsprix !== undefined) { etat.dehorsPrix = ds.gdehorsprix === "" ? null : Number(ds.gdehorsprix); return rendreBloc("prixtemp"); }
   if (ds.gdetail) return detail(ds.gdetail);
   if (ds.gagrandir) return ouvrirGrand();
