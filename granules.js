@@ -27,7 +27,7 @@ const etat = {
   poele: store.get("g.poele") || "tous",
   portee: store.get("g.portee") || "saison",
   graphe: store.get("g.graphe") || "7j", moyenne: "7j", filtreHisto: "tous", saisonStats: null, ouverts: new Set(),
-  refPrix: store.get("g.refPrix") ? Number(store.get("g.refPrix")) : null,
+  refPrix: null,     // ligne touchée dans « Prix de la température » (sinon : seuil max du programme)
   entPoele: "salon", heatMode: store.get("g.heat") || "sacs", meteoGraphe: store.get("g.meteoGraphe") !== "non", statSaison: "brules", statMois: "sacs",
 };
 
@@ -1037,16 +1037,22 @@ function vueStats() {
       const j14 = [...Array(14).keys()].map(n => meteo.jours[ajouterJours(auj2, -1 - n)]).filter(t => typeof t === "number");
       const tExt = etat.dehorsPrix ?? (j14.length ? j14.reduce((x, t) => x + t, 0) / j14.length : null);
       if (k && tExt !== null) {
-        // température de référence : celle choisie, sinon la température moyenne atteinte en fin de chauffe
-        const finMoy = ch.filter(c => typeof c.tempFin === "number").slice(-20);
-        const refPrix = etat.refPrix ?? Math.min(21, Math.max(16, Math.round((finMoy.length ? finMoy.reduce((x, c) => x + c.tempFin, 0) / finMoy.length : 19) * 2) / 2));
+        // température de référence : le seuil maximal du programme en cours (ou du prochain), sinon une ligne touchée
+        let prog = null;
+        try { prog = window.progEnCours ? progEnCours() : null; if (!prog && window.prochainProg) { const s = prochainProg(); prog = s ? s.p : null; } } catch {}
+        const maxProg = prog && Number.isFinite(Number(prog.max)) ? Math.round(Number(prog.max) * 2) / 2 : null;
+        const refPrix = etat.refPrix ?? maxProg ?? 19;
+        const enCoursProg = prog && window.progEnCours && progEnCours() === prog;
         const parJour = t => Math.max(0, t - tExt) * k * parMin;                // € par jour pour tenir t °C
-        const temps = []; for (let t = 16; t <= 21 + 1e-9; t += 0.5) temps.push(t);
+        const temps = []; for (let t = Math.min(16, refPrix); t <= Math.max(21, refPrix) + 1e-9; t += 0.5) temps.push(t);
         const choixExt = [[null, `Récent ${nb(j14.reduce((x, t) => x + t, 0) / Math.max(1, j14.length), 0)} °C`], [0, "0 °C"], [5, "5 °C"], [10, "10 °C"]];
         h += `<section class="gcarte" data-bloc="prixtemp"><div class="gtete">${ic("💶", "ambre")}<div><b>Prix de la température</b><div class="gpetit">Ce que coûte le salon tenu à chaque température</div></div></div>
           <div class="gpetit" style="margin-bottom:6px">Température dehors :</div>
           <div class="gchips">${choixExt.map(([v, l]) => `<button data-gdehorsprix="${v === null ? "" : v}" class="${(etat.dehorsPrix ?? null) === v ? "sel bleu" : ""}">${l}</button>`).join("")}</div>
-          <div class="gpetit" style="margin-top:10px">Touche ta température actuelle : les autres lignes montrent ce que coûte de monter ou de baisser le seuil.</div>
+          <div class="gpetit" style="margin-top:10px">${etat.refPrix === null && maxProg !== null
+            ? `Ligne « actuel » : <b>${nb(maxProg)} °C</b>, le seuil maximal du ${enCoursProg ? "programme en cours" : "prochain programme"} « ${esc(prog.nom)} ». La colonne « Écart » montre ce que coûterait un autre seuil. Touche une ligne pour comparer avec une autre température.`
+            : etat.refPrix !== null ? `Comparaison avec <b>${nb(refPrix)} °C</b>.${maxProg !== null ? ` <button class="glien bleu" style="font-size:inherit;padding:0" data-grefprog>↺ Revenir au programme « ${esc(prog.nom)} » (${nb(maxProg)} °C)</button>` : ""}`
+            : "Touche ta température actuelle : les autres lignes montrent ce que coûte de monter ou de baisser le seuil."}</div>
           <div class="gtable-prix"><span></span><span>1 h</span><span>1 jour</span><span>1 mois</span><span>Écart / mois</span>
           ${temps.map(t => { const d = parJour(t), ref = Math.abs(t - refPrix) < 1e-9, e = (d - parJour(refPrix)) * 30;
             return `<b data-grefprix="${t}" class="${ref ? "ref" : ""}">${nb(t)} °C</b><span data-grefprix="${t}" class="${ref ? "ref" : ""}">${euros(d / 24)}</span><span data-grefprix="${t}" class="${ref ? "ref" : ""}">${euros(d)}</span><span data-grefprix="${t}" class="${ref ? "ref" : ""}"><b>${Math.round(d * 30)} €</b></span><span data-grefprix="${t}" class="ecart ${ref ? "ref" : e > 0 ? "plus" : "moins"}">${ref ? "actuel" : `${e > 0 ? "+" : "−"}${Math.round(Math.abs(e))} €`}</span>`; }).join("")}</div>
@@ -1561,7 +1567,8 @@ $("vueGranules").addEventListener("click", ev => {
   if (ds.gmeteo) { etat.meteoGraphe = !etat.meteoGraphe; store.set("g.meteoGraphe", etat.meteoGraphe ? "oui" : "non"); return rendreBloc("mois"); }
   if (ds.gheat) { etat.heatMode = ds.gheat; store.set("g.heat", ds.gheat); return rendreBloc("intensite"); }
   if (ds.gmarqueprix) { etat.marquePrix = ds.gmarqueprix; return rendreBloc("prix"); }
-  if (ds.grefprix) { etat.refPrix = Number(ds.grefprix); store.set("g.refPrix", ds.grefprix); return rendreBloc("prixtemp"); }
+  if (ds.grefprix) { etat.refPrix = Number(ds.grefprix); return rendreBloc("prixtemp"); }
+  if (ds.grefprog !== undefined) { etat.refPrix = null; return rendreBloc("prixtemp"); }
   if (ds.gdehorsprix !== undefined) { etat.dehorsPrix = ds.gdehorsprix === "" ? null : Number(ds.gdehorsprix); return rendreBloc("prixtemp"); }
   if (ds.gdetail) return detail(ds.gdetail);
   if (ds.gagrandir) return ouvrirGrand();

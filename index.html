@@ -788,7 +788,7 @@
 
   <div class="sub err" id="dlgErr"></div>
   <button class="save dirty" id="btnDlgSave" type="button">Enregistrer</button>
-  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 07/12 · 22h40</div>
+  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 07/12 · 22h49</div>
 </dialog>
 
 <div class="toast" id="toast"></div>
@@ -1326,6 +1326,7 @@ function couvre(p, j, h) {
     : p.jours.includes(j) && h >= p.debut && h < p.fin;
 }
 const progEnCours = () => { const j = jourSemParis(), h = heureParisNow(); return progs.find(p => couvre(p, j, h)) || null; };
+window.progEnCours = progEnCours;
 const minH = h => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
 /** Tranches de la semaine (en minutes depuis lundi 0h) couvertes par un programme */
 function tranches(p) {
@@ -1968,6 +1969,6 @@ document.querySelectorAll("[data-nav]").forEach(b => b.addEventListener("click",
 demarrer();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
-<script src="granules.js?v=0712-22h40"></script>
+<script src="granules.js?v=0712-22h49"></script>
 </body>
 </html>
