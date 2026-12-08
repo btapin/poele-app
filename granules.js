@@ -278,10 +278,17 @@ function htmlReservoir(theme = "g") {
     : restant !== null ? `${duree(Math.round(restant * 60))} restantes` : "Jamais rempli";
   return `<div class="gres ${theme}">
     <div class="gres-cuve"><i style="height:${e.depasse ? 8 : pct ?? 0}%;background:${coul}"></i><span>${pct === null || e.depasse ? "?" : pct + "%"}</span></div>
-    <button class="gres-txt" data-gresdetail="1"><b>Réservoir${Number(R().coupureReservoir) ? ` <span class="gres-seuil">${Number(R().coupureReservoir)} %</span>` : ""}</b>
+    <button class="gres-txt" data-gresdetail="1"><b>Réservoir${seuilCoupure().seuil ? ` <span class="gres-seuil">${seuilCoupure().seuil} %</span>` : ""}</b>
       <small>${resume} <span class="gres-plus">ⓘ</span></small></button>
     <div class="gres-actions"><button class="gres-maj" data-gresmaj="1" aria-label="Actualiser la jauge">↻</button><button class="gres-btn" data-gremplir="1">🪣 Rempli</button></div></div>
     ${reservoir && reservoir.coupe ? `<div class="gres-coupe">⛔ Poêle éteint : réservoir presque vide. Remplis-le puis touche « Rempli ».</div>` : ""}`;
+}
+/** Seuil de coupure du réservoir en ce moment : celui du programme en cours (option du programme),
+    sinon l'ancien réglage général des Granulés s'il existe. */
+function seuilCoupure() {
+  let p = null; try { p = window.progEnCours && document.getElementById("auto").checked ? progEnCours() : null; } catch {}
+  if (p && Number(p.coupureRes) > 0) return { seuil: Number(p.coupureRes), prog: p.nom };
+  return { seuil: Number(R().coupureReservoir) || 0, prog: null };
 }
 function detailReservoir() {
   const e = etatReservoir(); if (!e) return;
@@ -298,7 +305,7 @@ function detailReservoir() {
     <div class="gbloc"><div class="gtit">Calcul</div>
       <div class="sub">${rs.parSac ? `${nb(rs.heures, 0)} h de chauffe pour ${sacsTxt(rs.sacs)} brûlés au salon depuis le ${dateCourte(rs.depuis)}, soit <b>${nb(rs.parSac)} h par sac</b>. Le réservoir tient ${e.capa === 0.5 ? "½" : nb(e.capa, 2)} sac, donc environ ${duree(Math.round(e.autonomie * 60))}.` : "Il faut au moins un sac déclaré au salon depuis le début du journal des chauffes."}
       ${rs.sacs && rs.sacs < 4 ? "<br>Encore peu de données : l'estimation s'affinera avec les prochains sacs." : ""}</div></div>
-    ${Number(R().coupureReservoir) ? `<div class="gbloc"><div class="sub">⛔ Le poêle s'éteint si le réservoir passe sous <b>${Number(R().coupureReservoir)} %</b> (à partir de 4 sacs de données). Réglable dans ⚙︎.</div></div>` : ""}
+    ${seuilCoupure().seuil ? `<div class="gbloc"><div class="sub">⛔ Le poêle s'éteint si le réservoir passe sous <b>${seuilCoupure().seuil} %</b>${seuilCoupure().prog ? ` (programme « ${esc(seuilCoupure().prog)} »)` : ""}, à partir de 4 sacs de données. Réglable dans chaque programme du mode automatique.</div></div>` : ""}
     <button type="button" class="gbouton" style="background:linear-gradient(135deg,#2bc48a,#1d9468)" data-oubli>✎ Rempli plus tôt ? Corriger les remplissages</button>
     <div class="gpied"><button type="button" class="glien vert" data-gfermer>Fermer</button></div>`, d => {
     d.querySelector("[data-oubli]").addEventListener("click", () => feuilleRemplissages());
@@ -1464,7 +1471,6 @@ function feuilleReglages() {
       <div id="gVilles"></div></div>
     <div class="bloc"><h3>📦 Stockage</h3><div class="two">
       ${champ("Capacité (sacs)", `<input type="number" name="capacite" min="1" value="${r.capacite}">`)}${champ("Poids d'un sac (kg)", `<input type="number" name="kgSac" min="1" step="0.5" value="${r.kgSac}">`)}</div>
-      ${champ("Éteindre le poêle salon si le réservoir passe sous", `<select name="coupureReservoir">${[[0, "Jamais"], [5, "5 %"], [10, "10 %"], [15, "15 %"], [20, "20 %"]].map(([v, l]) => `<option value="${v}" ${(Number(r.coupureReservoir) || 0) === v ? "selected" : ""}>${l}</option>`).join("")}</select>`)}
       ${champ("Réservoir du poêle salon (en sac)", `<select name="reservoir">${[[0.25, "¼ de sac"], [0.333, "⅓ de sac"], [0.5, "½ sac"], [1, "1 sac"]].map(([v, l]) => `<option value="${v}" ${Math.abs((Number(r.reservoir) || 0.5) - v) < .01 ? "selected" : ""}>${l}</option>`).join("")}</select>`)}
       <div class="two">${champ("Jauge rouge sous (%)", `<input type="number" name="seuilRouge" min="0" max="100" value="${r.seuilRouge}">`)}${champ("Jauge orange sous (%)", `<input type="number" name="seuilOrange" min="0" max="100" value="${r.seuilOrange}">`)}</div></div>
     <div class="bloc"><h3>🏷️ Marques et stock initial</h3>
@@ -1496,7 +1502,7 @@ function feuilleReglages() {
       f.querySelectorAll('input[name^="init:"]').forEach(i => { if (Number(i.value)) stockInitial[i.name.slice(5)] = Number(i.value); });
       const ms = marques(); if (f.nouvelle.value.trim() && !ms.includes(f.nouvelle.value.trim())) ms.push(f.nouvelle.value.trim());
       const reglages = { saisonDebut: n("saisonDebut"), saisonFin: n("saisonFin"), capacite: n("capacite") || 90, kgSac: n("kgSac") || 15,
-        seuilRouge: n("seuilRouge"), seuilOrange: n("seuilOrange"), marques: ms, stockInitial, ville: villeChoisie, reservoir: n("reservoir") || 0.5, coupureReservoir: n("coupureReservoir") || 0,
+        seuilRouge: n("seuilRouge"), seuilOrange: n("seuilOrange"), marques: ms, stockInitial, ville: villeChoisie, reservoir: n("reservoir") || 0.5, coupureReservoir: Number(r.coupureReservoir) || 0,
         frequences: { regulier: n("regulier") || 7, vitre: n("vitre") || 2 } };
       const b = f.querySelector(".gvalider"); b.disabled = true;
       try { await envoyer({ op: "reglages", reglages }); d.close(); toast("✓ Réglages enregistrés"); chargerMeteo().then(rendre); }

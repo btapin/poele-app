@@ -235,6 +235,9 @@
   .jours-sel button { padding: 10px 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font: inherit; font-weight: 700; font-size: 13px; }
   .jours-sel button.on { background: linear-gradient(135deg, var(--fire2), var(--fire)); color: #1a120b; border-color: transparent; }
   #progNom { width: 100%; margin-top: 6px; }
+  .prog-res { margin-top: 14px; gap: 10px; }
+  .prog-res-val { margin-top: 8px; }
+  .prog-res-val[hidden] { display: none; }
   #dlgProg .grid2 > .f { display: flex; flex-direction: column; }
   #dlgProg .grid2 > .f .stepper { margin-top: auto; }
   .option-auto { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -788,7 +791,7 @@
 
   <div class="sub err" id="dlgErr"></div>
   <button class="save dirty" id="btnDlgSave" type="button">Enregistrer</button>
-  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 07/12 · 22h49</div>
+  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 08/12 · 13h39</div>
 </dialog>
 
 <div class="toast" id="toast"></div>
@@ -817,6 +820,8 @@
       <div class="f"><span>❄️ Couper au-delà</span>
         <div class="stepper"><button type="button" data-pt="max" data-pd="-0.5">−</button><output id="progMax">20</output><button type="button" data-pt="max" data-pd="0.5">+</button></div></div>
     </div>
+    <div class="ligne-switch prog-res"><span>🪣 Éteindre si le réservoir passe sous</span><label class="switch"><input type="checkbox" id="progResOn"><span class="slider"></span></label></div>
+    <div class="stepper prog-res-val" id="progResVal" hidden><button type="button" data-rd="-5">−</button><output id="progRes">15 %</output><button type="button" data-rd="5">+</button></div>
     <p class="hint" id="progNuit"></p>
     <p class="hint" id="progErr" style="color:var(--bad);min-height:1em"></p>
     <button class="save dirty" type="submit" id="progOk">Enregistrer le programme</button>
@@ -1350,14 +1355,14 @@ function prochainProg() {
 }
 const joursLib = j => { const t = [...j].sort((a, b) => a - b).join(",");
   return t === "1,2,3,4,5,6,7" ? "Tous les jours" : t === "1,2,3,4,5" ? "Du lundi au vendredi" : t === "6,7" ? "Samedi et dimanche" : j.slice().sort((a, b) => a - b).map(k => JOURS_N[k - 1].slice(0, 3) + ".").join(" "); };
-const resumeProg = p => `${joursLib(p.jours)} · ${horairesLib(p)} · ${fmt(p.min)}–${fmt(p.max)} °C`;
+const resumeProg = p => `${joursLib(p.jours)} · ${horairesLib(p)} · ${fmt(p.min)}–${fmt(p.max)} °C${Number(p.coupureRes) > 0 ? ` · coupure réservoir sous ${p.coupureRes} %` : ""}`;
 function dessinerProgs() {
   const enc = $("auto").checked ? progEnCours() : null;
   $("listeProgs").classList.toggle("eteints", !$("auto").checked);
   $("listeProgs").innerHTML = progs.length ? progs.map(p => `<div class="prog ${p.actif === false ? "off" : ""} ${enc && enc.id === p.id ? "encours" : ""}" data-prog="${esc(p.id)}">
       <div class="prog-txt"><b>${esc(p.nom)}${enc && enc.id === p.id ? '<span class="prog-badge">EN COURS</span>' : ""}</b>
         <div class="prog-jours">${JOURS_L.map((l, k) => `<i class="${p.jours.includes(k + 1) ? "on" : ""}">${l}</i>`).join("")}</div>
-        <small>${horairesLib(p)}<br>🔥 sous ${fmt(p.min)}&nbsp;°C · ❄️ au-delà de ${fmt(p.max)}&nbsp;°C</small></div>
+        <small>${horairesLib(p)}<br>🔥 sous ${fmt(p.min)}&nbsp;°C · ❄️ au-delà de ${fmt(p.max)}&nbsp;°C${Number(p.coupureRes) > 0 ? ` · 🪣&nbsp;sous&nbsp;${p.coupureRes}&nbsp;%` : ""}</small></div>
       <label class="switch" data-stop><input type="checkbox" data-actif="${esc(p.id)}" ${p.actif === false ? "" : "checked"}><span class="slider"></span></label>
     </div>`).join("") : `<p class="hint">Aucun programme : le poêle ne s'allumera pas tout seul. Crée-en un avec « Nouveau ».</p>`;
 }
@@ -1406,6 +1411,8 @@ function ouvrirProg(p) {
           min: Number(base.min), max: Number(base.max), actif: true }
       : { id: "p" + Date.now().toString(36), nom: "Jour", jours: [1, 2, 3, 4, 5, 6, 7], debut: "06:30", fin: "22:00", min: 18, max: 20, actif: true };
   } else edition = { ...p, jours: [...p.jours], min: Number(p.min), max: Number(p.max) };
+  edition.coupureRes = Number(edition.coupureRes) || 0;
+  resVal = edition.coupureRes || resVal || 15;
   $("progTitre").textContent = nouveau ? "Nouveau programme" : "Modifier le programme";
   $("progSuppr").hidden = nouveau;
   $("progNom").value = edition.nom; $("progDebut").value = edition.debut; $("progFin").value = edition.fin;
@@ -1416,6 +1423,8 @@ function ouvrirProg(p) {
 function dessinerEdition() {
   $("progJours").innerHTML = JOURS_L.map((l, k) => `<button type="button" data-j="${k + 1}" class="${edition.jours.includes(k + 1) ? "on" : ""}" title="${JOURS_N[k]}">${l}</button>`).join("");
   $("progMin").textContent = fmt(edition.min); $("progMax").textContent = fmt(edition.max);
+  $("progResOn").checked = edition.coupureRes > 0; $("progResVal").hidden = !(edition.coupureRes > 0);
+  $("progRes").textContent = `${resVal} %`;
   edition.debut = $("progDebut").value; edition.fin = $("progFin").value;
   $("progErr").textContent = !edition.jours.length ? "Choisis au moins un jour"
     : edition.debut === edition.fin ? "Le début et la fin doivent être différents" : conflit(edition, progs);
@@ -1423,6 +1432,11 @@ function dessinerEdition() {
     ? `🌙 Programme de nuit : il commence les jours cochés à ${hLib(edition.debut)} et se termine le lendemain à ${hLib(edition.fin)}.` : "";
   $("progOk").disabled = !!$("progErr").textContent;
 }
+let resVal = 15;   // dernière valeur choisie pour la coupure réservoir (gardée quand on décoche puis recoche)
+$("progResOn").addEventListener("change", () => { edition.coupureRes = $("progResOn").checked ? resVal : 0; dessinerEdition(); });
+document.querySelectorAll("#progResVal [data-rd]").forEach(b => b.addEventListener("click", () => {
+  resVal = Math.min(50, Math.max(5, resVal + Number(b.dataset.rd))); edition.coupureRes = resVal; dessinerEdition();
+}));
 $("progJours").addEventListener("click", e => {
   const j = Number(e.target.dataset.j); if (!j) return;
   edition.jours = edition.jours.includes(j) ? edition.jours.filter(k => k !== j) : [...edition.jours, j].sort((a, b) => a - b);
@@ -1969,6 +1983,6 @@ document.querySelectorAll("[data-nav]").forEach(b => b.addEventListener("click",
 demarrer();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
-<script src="granules.js?v=0712-22h49"></script>
+<script src="granules.js?v=0812-13h39"></script>
 </body>
 </html>
