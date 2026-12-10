@@ -255,9 +255,16 @@ function etatReservoir() {
   const dernier = pleins[0];
   // Autonomie : d'abord ce qui a été observé entre deux « Rempli » consécutifs (médiane des 6 derniers),
   // sinon l'estimation à partir des sacs déclarés. S'ajuste donc à chaque remplissage.
+  // 1. Observé : heures de chauffe entre deux « Rempli » consécutifs (10 derniers, écarts aberrants écartés)
+  const t = ((reservoir && reservoir.recharges) || []).map(x => Date.parse(x.le)).filter(Number.isFinite).sort((a, b) => a - b);
+  const iv = []; for (let i = 1; i < t.length; i++) iv.push((minutesDepuis(t[i - 1]) - minutesDepuis(t[i])) / 60);
+  const recents = iv.slice(-10), med = recents.slice().sort((a, b) => a - b)[Math.floor(recents.length / 2)];
+  const bons = recents.filter(h => h >= 2 && h >= med * 0.5 && h <= med * 1.6);
+  // 2. Sinon : sacs déclarés au salon
   const rs = rendementSalon(), hps = rs.parSac;
-  const autonomie = hps ? hps * capa : null;
-  const source = hps ? "sacs" : null, nbObs = rs.sacs || 0;
+  const observee = bons.length >= 3 ? bons.reduce((x, h) => x + h, 0) / bons.length : null;
+  const autonomie = observee ?? (hps ? hps * capa : null);
+  const source = observee !== null ? "remplissages" : hps ? "sacs" : null, nbObs = observee !== null ? bons.length : rs.sacs || 0;
   const heures = dernier ? minutesDepuis(Date.parse(dernier.le)) / 60 : null;
   const dernierSac = sacsSalon.map(b => b.cree).sort().pop() || "";
   const depuisSac = ((reservoir && reservoir.recharges) || []).filter(x => x.le > dernierSac).length;
@@ -303,8 +310,10 @@ function detailReservoir() {
       ${ligne(e.depasse ? "Dépassement" : "Reste", e.depasse ? duree(Math.round(e.depasse * 60)) : restant !== null ? `<b>≈ ${duree(Math.round(restant * 60))}</b>` : "--")}
       ${ligne("Remplissages pour ce sac", `${e.depuisSac} / ${e.parSac}`)}</div>
     <div class="gbloc"><div class="gtit">Calcul</div>
-      <div class="sub">${rs.parSac ? `${nb(rs.heures, 0)} h de chauffe pour ${sacsTxt(rs.sacs)} brûlés au salon depuis le ${dateCourte(rs.depuis)}, soit <b>${nb(rs.parSac)} h par sac</b>. Le réservoir tient ${e.capa === 0.5 ? "½" : nb(e.capa, 2)} sac, donc environ ${duree(Math.round(e.autonomie * 60))}.` : "Il faut au moins un sac déclaré au salon depuis le début du journal des chauffes."}
-      ${rs.sacs && rs.sacs < 4 ? "<br>Encore peu de données : l'estimation s'affinera avec les prochains sacs." : ""}</div></div>
+      <div class="sub">${e.source === "remplissages"
+        ? `Moyenne des ${e.nbObs} derniers réservoirs : <b>${duree(Math.round(e.autonomie * 60))} de chauffe</b> entre deux « Rempli ». La jauge s'ajuste à chaque remplissage.${rs.parSac ? `<br>Par les sacs déclarés : ${nb(rs.parSac)} h par sac, soit ${duree(Math.round(rs.parSac * e.capa * 60))} par réservoir${rs.parSac * e.capa > e.autonomie * 1.15 ? " : plus que ce qui est observé, un sac a peut-être été oublié" : ""}.` : ""}`
+        : rs.parSac ? `${nb(rs.heures, 0)} h de chauffe pour ${sacsTxt(rs.sacs)} brûlés au salon depuis le ${dateCourte(rs.depuis)}, soit <b>${nb(rs.parSac)} h par sac</b>. Le réservoir tient ${e.capa === 0.5 ? "½" : nb(e.capa, 2)} sac, donc environ ${duree(Math.round(e.autonomie * 60))}.${rs.sacs < 4 ? "<br>Encore peu de données : l'estimation s'affinera avec les prochains sacs." : ""}`
+        : "Il faut au moins un sac déclaré au salon, ou quelques « Rempli », depuis le début du journal des chauffes."}</div></div>
     ${seuilCoupure().seuil ? `<div class="gbloc"><div class="sub">⛔ Le poêle s'éteint si le réservoir passe sous <b>${seuilCoupure().seuil} %</b>${seuilCoupure().prog ? ` (programme « ${esc(seuilCoupure().prog)} »)` : ""}, à partir de 4 sacs de données. Réglable dans chaque programme du mode automatique.</div></div>` : ""}
     <button type="button" class="gbouton" style="background:linear-gradient(135deg,#2bc48a,#1d9468)" data-oubli>✎ Rempli plus tôt ? Corriger les remplissages</button>
     <div class="gpied"><button type="button" class="glien vert" data-gfermer>Fermer</button></div>`, d => {
