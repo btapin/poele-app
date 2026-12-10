@@ -275,6 +275,52 @@ function etatReservoir() {
 function couleurReservoir(reste) {
   return reste === null ? "#5d6178" : reste > .5 ? "#3fd29a" : reste > .25 ? "#f2d14b" : reste > .1 ? "#f0932b" : "#e04848";
 }
+/* ---------- Prévision : quand le réservoir sera-t-il vide ? ----------
+   Pour chaque heure passée (21 derniers jours), part de l'heure passée en chauffe, rangée par heure de la journée
+   et par tranche de 5 °C dehors. Pour les heures à venir, on prend la moyenne de la même heure avec la même tranche
+   de température prévue (sinon la même heure toutes températures), et on cumule jusqu'à épuiser le réservoir. */
+let prevision = null;   // { cle, le, heures: [{ ms, t }] } : températures horaires passées et prévues
+async function chargerPrevision() {
+  const v = ville(), cle = `${v.lat},${v.lon}`;
+  if (prevision && prevision.cle === cle && Date.now() - prevision.le < 60 * 60000) return;
+  try {
+    const h = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${v.lat}&longitude=${v.lon}&hourly=temperature_2m&timezone=Europe%2FParis&past_days=21&forecast_days=3`)).json();
+    const dec = (h.utc_offset_seconds || 0) * 1000;
+    prevision = { cle, le: Date.now(), heures: h.hourly.time.map((t, i) => ({ ms: Date.parse(t + ":00Z") - dec, h: Number(t.slice(11, 13)), t: h.hourly.temperature_2m[i] })).filter(x => x.t !== null) };
+    if ($("vueGranules").querySelector('[data-bloc="reservoir"]')) rendreBloc("reservoir");
+    window.dispatchEvent(new Event("reservoir"));
+  } catch (e) { console.log("prévision", e.message); }
+}
+function prevoirVide(e) {
+  if (!prevision || !chauffes || e.autonomie === null || e.heures === null || e.depasse) return null;
+  const segs = (chauffes.liste || []).map(c => [Date.parse(c.debut), Date.parse(c.fin)]);
+  if (chauffes.enCours) segs.push([Date.parse(chauffes.enCours.debut), Date.now()]);
+  const debutJ = segs.reduce((m, s) => Math.min(m, s[0]), Infinity), now = Date.now();
+  const part = ms => segs.reduce((x, [a, b]) => x + Math.max(0, Math.min(b, ms + 36e5) - Math.max(a, ms)), 0) / 36e5;
+  const parCle = {}, parHeure = {};
+  const ajout = (o, k, v) => { (o[k] = o[k] || []).push(v); };
+  for (const x of prevision.heures) if (x.ms >= debutJ && x.ms + 36e5 <= now) {
+    const f = part(x.ms); ajout(parCle, `${x.h}|${Math.floor(x.t / 5)}`, f); ajout(parHeure, x.h, f);
+  }
+  const moy = l => l.reduce((a, b) => a + b, 0) / l.length;
+  const frac = x => { const a = parCle[`${x.h}|${Math.floor(x.t / 5)}`], b = parHeure[x.h]; return a && a.length >= 3 ? moy(a) : b && b.length ? moy(b) : null; };
+  let reste = (e.autonomie - e.heures) * 60;                                 // minutes de chauffe restantes
+  const futur = prevision.heures.filter(x => x.ms + 36e5 > now);
+  const temps = futur.slice(0, 24).map(x => x.t);
+  for (const x of futur) {
+    const f = frac(x); if (f === null) return null;
+    const debut = Math.max(x.ms, now), dispo = (x.ms + 36e5 - debut) / 60000, conso = f * dispo;
+    if (conso >= reste) return { quand: debut + (reste / f) * 60000, tmin: Math.min(...temps), tmax: Math.max(...temps), echantillons: Object.values(parHeure).reduce((a, l) => a + l.length, 0) };
+    reste -= conso;
+  }
+  return { quand: null, tmin: Math.min(...temps), tmax: Math.max(...temps) };
+}
+function quandLib(ms) {
+  const d = new Date(Math.round(ms / 18e5) * 18e5), j = iso(d), auj = aujourdhui();
+  const h = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":", "h").replace("h00", "h");
+  return j === auj ? `vers ${h}` : j === ajouterJours(auj, 1) ? `demain vers ${h}` : `${d.toLocaleDateString("fr-FR", { weekday: "long" })} vers ${h}`;
+}
+
 /** Jauge du réservoir (utilisée dans Granulés et sur l'écran Poêle) : version compacte, détail au toucher */
 function htmlReservoir(theme = "g") {
   const e = etatReservoir(); if (!e) return "";
@@ -282,7 +328,7 @@ function htmlReservoir(theme = "g") {
   const restant = e.autonomie !== null && e.heures !== null ? Math.max(0, e.autonomie - e.heures) : null;
   const resume = e.autonomie === null ? "Autonomie en cours d'apprentissage"
     : e.depasse ? `Dépassé de ${duree(Math.round(e.depasse * 60))}`
-    : restant !== null ? `${duree(Math.round(restant * 60))} restantes` : "Jamais rempli";
+    : restant !== null ? `${duree(Math.round(restant * 60))} restantes${(pv => pv && pv.quand ? ` · vide ${quandLib(pv.quand)}` : "")(prevoirVide(e))}` : "Jamais rempli";
   return `<div class="gres ${theme}">
     <div class="gres-cuve"><i style="height:${e.depasse ? 8 : pct ?? 0}%;background:${coul}"></i><span>${pct === null || e.depasse ? "?" : pct + "%"}</span></div>
     <button class="gres-txt" data-gresdetail="1"><b>Réservoir${seuilCoupure().seuil ? ` <span class="gres-seuil">${seuilCoupure().seuil} %</span>` : ""}</b>
@@ -307,8 +353,10 @@ function detailReservoir() {
     <div class="gbloc">${ligne("Dernier remplissage", `<b>${lib}</b>`)}${e.dernier && e.dernier.qui ? ligne("Par", esc(e.dernier.qui)) : ""}
       ${ligne("Chauffe depuis", e.heures !== null ? duree(Math.round(e.heures * 60)) : "--")}
       ${ligne("Autonomie estimée", e.autonomie !== null ? duree(Math.round(e.autonomie * 60)) : "--")}
+      ${(pv => pv ? ligne("Vide prévu", pv.quand ? `<b>${quandLib(pv.quand)}</b>` : "pas avant 2 jours") : "")(prevoirVide(e))}
       ${ligne(e.depasse ? "Dépassement" : "Reste", e.depasse ? duree(Math.round(e.depasse * 60)) : restant !== null ? `<b>≈ ${duree(Math.round(restant * 60))}</b>` : "--")}
       ${ligne("Remplissages pour ce sac", `${e.depuisSac} / ${e.parSac}`)}</div>
+    ${(pv => pv ? `<div class="gbloc"><div class="gtit">Prévision</div><div class="sub">D'après tes chauffes des 3 dernières semaines aux mêmes heures, par température dehors semblable (prévue entre ${nb(pv.tmin, 0)} et ${nb(pv.tmax, 0)} °C sur 24 h). Elle suit tes habitudes et tes programmes passés : si tu changes un programme, il lui faudra quelques jours pour s'adapter.</div></div>` : "")(prevoirVide(e))}
     <div class="gbloc"><div class="gtit">Calcul</div>
       <div class="sub">${e.source === "remplissages"
         ? `Moyenne des ${e.nbObs} derniers réservoirs : <b>${duree(Math.round(e.autonomie * 60))} de chauffe</b> entre deux « Rempli ». La jauge s'ajuste à chaque remplissage.${rs.parSac ? `<br>Par les sacs déclarés : ${nb(rs.parSac)} h par sac, soit ${duree(Math.round(rs.parSac * e.capa * 60))} par réservoir${rs.parSac * e.capa > e.autonomie * 1.15 ? " : plus que ce qui est observé, un sac a peut-être été oublié" : ""}.` : ""}`
@@ -682,7 +730,7 @@ function vueTableau() {
       <button class="gtuile orange" data-gdetail="brules">${ic("🔥", "orange")}<span class="gtit">Brûlés${etat.poele !== "tous" ? ` · ${esc(courtPoele(etat.poele))}` : ""}</span><div><b>${nb(somme(brul))}</b> <small>sacs</small></div></button>
       <button class="gtuile cyan" data-gdetail="depenses">${ic("💶", "cyan")}<span class="gtit">Dépenses totales</span><div><b>${euros(somme(achats, prixAchat))}</b></div></button>
       <button class="gtuile ambre" data-gdetail="moyenne">${ic("📈", "ambre")}<span class="gtit">Moyenne ${libMoy}</span><div><b>${nb(moy.kg)}</b> <small>kg/j</small></div></button>`;
-  if (etat.poele !== "cuisine") h += htmlReservoir("g");
+  if (etat.poele !== "cuisine") h += `<div data-bloc="reservoir">${htmlReservoir("g")}</div>`;
   if (avecChauffe()) {
     const m7 = minutesChauffe(ajouterJours(aujourdhui(), -6), aujourdhui()), mj = minutesChauffe(aujourdhui(), aujourdhui());
     h += `<button class="gtuile ambre large" data-gdetail="chauffe">${ic("🔥", "ambre")}<span class="gtit">Temps de chauffe · Salon</span>
@@ -1555,6 +1603,7 @@ async function charger() {
       gh(`/contents/reservoir.json?ref=etat&t=${Date.now()}`, { raw: true }).then(JSON.parse).catch(() => null),
     ]);
     D = completer(g); chauffes = c; reservoir = rv; rendre(); window.dispatchEvent(new Event("reservoir"));
+    chargerPrevision();
     chargerMeteo().then(() => rendre());
   } catch (e) { $("vueGranules").innerHTML = `<section class="gcarte"><div class="sub err">${esc(e.message)}</div></section>`; }
 }
