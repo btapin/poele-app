@@ -8,7 +8,8 @@
 const C_HEURES = "#d9a441";
 const C_SALON = "#e0631a", C_CUISINE = "#4a98e0", C_EUROS = "#8f7fd6", C_PASSE = "#5d6178", C_TEMP = "#2bb3a3";
 const C_SONDE = "rgba(255,190,140,.55)";   // sonde du poêle (quand le salon vient d'un thermomètre)
-const C_CONS = "#ff4d5e";   // consigne du poêle (trait rouge fin)
+const C_CONS = "#ff4d5e";
+const C_RES = "#7aa2ff";     // réservoir (bande sous le graphique Journée)   // consigne du poêle (trait rouge fin)
 const COULEUR = { salon: C_SALON, cuisine: C_CUISINE };
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const MOIS_COURT = ["Janv", "Févr", "Mars", "Avr", "Mai", "Juin", "Juil", "Août", "Sept", "Oct", "Nov", "Déc"];
@@ -466,6 +467,24 @@ async function chargerJournee(jour) {
   if (rv) { relevesJour[jour] = rv.r || []; if (rv.premier) premierReleve = rv.premier; }
   if (ch) chauffes = ch;
 }
+/** Heures des « Rempli » (ms, croissantes) */
+const recharges = () => ((reservoir && reservoir.recharges) || []).map(x => Date.parse(x.le)).filter(Number.isFinite).sort((a, b) => a - b);
+/** Niveau estimé du réservoir (0–1) toutes les 5 min entre a et b : depuis le dernier « Rempli »,
+    on retire le temps de chauffe rapporté à l'autonomie actuelle. null avant le premier remplissage connu. */
+function niveauxReservoir(a, b) {
+  const e = etatReservoir(), A = e && e.autonomie, rc = recharges();
+  if (!A || !rc.length || !chauffes || b <= a) return [];
+  const segs = (chauffes.liste || []).map(c => [Date.parse(c.debut), Date.parse(c.fin)]);
+  if (chauffes.enCours) segs.push([Date.parse(chauffes.enCours.debut), Date.now()]);
+  const chauffe = (u, v) => segs.reduce((s, [p, q]) => s + Math.max(0, Math.min(q, v) - Math.max(p, u)), 0) / 6e4;
+  const out = [];
+  for (let t = a; t <= b; t += 3e5) {
+    let i = -1; for (let k = 0; k < rc.length; k++) if (rc[k] <= t) i = k;
+    out.push([t, i < 0 ? null : Math.max(0, 1 - chauffe(rc[i], t) / (A * 60))]);
+  }
+  return out.some(p => p[1] !== null) ? out : [];
+}
+
 function journee(d, jour) {
   const debut = date(jour).getTime(), fin = debut + 864e5, maintenant = Date.now();
   const W = 330, H = 190, g0 = 26, d0 = 6, haut = 10, bas = 22, x = ms => g0 + (ms - debut) / 864e5 * (W - g0 - d0);
@@ -480,7 +499,10 @@ function journee(d, jour) {
   const vals = [...ext.map(e => e[1]), ...sal.map(s => s[1]), ...cons.map(c => c[1]), ...sonde.map(c => c[1])];
   const vmin = vals.length ? Math.floor(Math.min(...vals) / 5) * 5 : 0, vmax = vals.length ? Math.max(vmin + 10, Math.ceil(Math.max(...vals) / 5) * 5) : 25;
   const y = v => haut + (1 - (v - vmin) / (vmax - vmin)) * (H - haut - bas);
-  let svg = `<svg viewBox="0 0 ${W} ${H}" class="gsvg gjour">`;
+  // bande du réservoir sous le graphique (même axe du temps, échelle 0–100 % à part)
+  const niv = niveauxReservoir(debut, Math.min(fin, maintenant));
+  const RH = niv.length ? 54 : 0, R0 = H + 2, yR = p => R0 + 6 + (1 - p) * (RH - 12), H2 = H + RH;
+  let svg = `<svg viewBox="0 0 ${W} ${H2}" class="gsvg gjour">`;
   for (const [a, b] of bandes) svg += `<rect x="${x(Math.max(a, debut))}" y="${haut}" width="${Math.max(1.5, x(Math.min(b, fin)) - x(Math.max(a, debut)))}" height="${H - haut - bas}" fill="rgba(240,147,43,.22)"/>`;
   for (let v = vmin; v <= vmax; v += 5) svg += `<line x1="${g0}" x2="${W - d0}" y1="${y(v)}" y2="${y(v)}" class="ggrille"/><text x="${g0 - 4}" y="${y(v) + 3}" class="glab" text-anchor="end">${v}°</text>`;
   for (let hh = 0; hh <= 24; hh += 3) svg += `<text x="${x(debut + hh * 36e5)}" y="${H - 6}" class="glab">${hh}h</text>`;
@@ -489,10 +511,21 @@ function journee(d, jour) {
   // consigne : en escalier (elle change d'un coup), trait rouge très fin
   const traceCons = pts => pts.length ? `<path d="${pts.map(([t, v], i) => i && t - pts[i - 1][0] < 40 * 60000 ? `H${x(t).toFixed(1)} V${y(v).toFixed(1)}` : `M${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(" ")} H${x(Math.min(pts[pts.length - 1][0] + 5 * 60000, maintenant)).toFixed(1)}" fill="none" stroke="${C_CONS}" stroke-width=".9" opacity=".9"/>` : "";
   svg += traceCons(cons) + traceExt(ext) + trace(sonde, C_SONDE, 1.2) + trace(sal.map(s => [s[0], s[1]]), "#ff8a3a", 2.4);
-  if (jour === aujourdhui()) svg += `<line x1="${x(maintenant)}" x2="${x(maintenant)}" y1="${haut}" y2="${H - bas}" stroke="rgba(255,255,255,.35)" stroke-dasharray="3 3"/>`;
+  if (niv.length) {
+    svg += `<line x1="${g0}" x2="${W - d0}" y1="${yR(1)}" y2="${yR(1)}" class="ggrille"/><line x1="${g0}" x2="${W - d0}" y1="${yR(0)}" y2="${yR(0)}" class="ggrille"/>
+      <text x="${g0 - 4}" y="${yR(1) + 3}" class="glab" text-anchor="end">100%</text><text x="${g0 - 4}" y="${yR(0) + 3}" class="glab" text-anchor="end">0%</text>`;
+    // segments continus (coupés là où le niveau est inconnu), aire + trait ; repères aux remplissages
+    let seg = [];
+    const fermer = () => { if (seg.length > 1) svg += `<path d="M${x(seg[0][0]).toFixed(1)},${yR(0)} ${seg.map(([t, p]) => `L${x(t).toFixed(1)},${yR(p).toFixed(1)}`).join(" ")} L${x(seg[seg.length - 1][0]).toFixed(1)},${yR(0)} Z" fill="rgba(122,162,255,.18)"/>
+      <path d="${seg.map(([t, p], i) => `${i ? "L" : "M"}${x(t).toFixed(1)},${yR(p).toFixed(1)}`).join(" ")}" fill="none" stroke="${C_RES}" stroke-width="1.6" stroke-linejoin="round"/>`; seg = []; };
+    for (const pt of niv) { if (pt[1] === null) fermer(); else seg.push(pt); }
+    fermer();
+    for (const t of recharges().filter(t => t >= debut && t < fin)) svg += `<text x="${x(t)}" y="${yR(1) - 1}" font-size="9" text-anchor="middle">🪣</text>`;
+  }
+  if (jour === aujourdhui()) svg += `<line x1="${x(maintenant)}" x2="${x(maintenant)}" y1="${haut}" y2="${H2 - (RH ? 4 : bas)}" stroke="rgba(255,255,255,.35)" stroke-dasharray="3 3"/>`;
   // curseur : barre verticale et points, déplacés au doigt
-  svg += `<g class="gcurseur" style="display:none"><line y1="${haut}" y2="${H - bas}" stroke="#fff" stroke-width="1.2" opacity=".8"/>
-    <circle class="ce" r="4.5" fill="${C_TEMP}" stroke="#1b1f2e" stroke-width="2"/><circle class="cs" r="4.5" fill="#ff8a3a" stroke="#1b1f2e" stroke-width="2"/></g>`;
+  svg += `<g class="gcurseur" style="display:none"><line y1="${haut}" y2="${RH ? H2 - 4 : H - bas}" stroke="#fff" stroke-width="1.2" opacity=".8"/>
+    <circle class="ce" r="4.5" fill="${C_TEMP}" stroke="#1b1f2e" stroke-width="2"/><circle class="cs" r="4.5" fill="#ff8a3a" stroke="#1b1f2e" stroke-width="2"/><circle class="cr" r="4" fill="${C_RES}" stroke="#1b1f2e" stroke-width="2"/></g>`;
   svg += "</svg>";
   // détail des chauffes du jour
   const lignes = bandes.map(([a, b, c]) => {
@@ -510,18 +543,18 @@ function journee(d, jour) {
     <div class="gligne2" style="margin-bottom:6px"><button type="button" class="gbtn-ic" data-jour="${ajouterJours(jour, -1)}" ${avant ? "" : "disabled"}>‹</button>
       <button type="button" class="gjour-titre" data-choisirjour="${jour}">${jour === aujourdhui() ? "Aujourd'hui" : date(jour).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: jour.slice(0, 4) === aujourdhui().slice(0, 4) ? undefined : "numeric" })} 📅</button>
       <button type="button" class="gbtn-ic" data-jour="${ajouterJours(jour, 1)}" ${apres ? "" : "disabled"}>›</button></div>
-    ${legende([pastille(C_TEMP, `Dehors (${ville().nom})`), pastille("#ff8a3a", "Salon"), ...(sonde.length ? [pastille(C_SONDE, "Sonde du poêle")] : []), ...(cons.length ? [pastille(C_CONS, "Consigne")] : []), `<span><i style="background:rgba(240,147,43,.45);border-radius:2px"></i>Poêle en chauffe</span>`])}
+    ${legende([pastille(C_TEMP, `Dehors (${ville().nom})`), pastille("#ff8a3a", "Salon"), ...(sonde.length ? [pastille(C_SONDE, "Sonde du poêle")] : []), ...(cons.length ? [pastille(C_CONS, "Consigne")] : []), `<span><i style="background:rgba(240,147,43,.45);border-radius:2px"></i>Poêle en chauffe</span>`, ...(niv.length ? [pastille(C_RES, "Réservoir (estimé)")] : [])])}
     ${svg}<div class="ginfo" id="info-jour">Touche ou fais glisser ton doigt sur la courbe pour lire une heure.</div>
     ${!sal.length ? `<div class="gpetit gcentre" style="margin-top:6px">Pas de relevé du salon ce jour-là (enregistrés toutes les 5 min depuis la mise à jour du relais).</div>` : ""}
     <div class="gtit" style="margin-top:14px">Chauffes de la journée</div>
     <div class="glist">${lignes.join("") || '<div class="gpetit">Aucune chauffe ce jour-là.</div>'}</div>
     <div class="gpetit" style="margin-top:10px">°C/h : degrés gagnés par heure de chauffe. Une chauffe lente le matin, avec la même température dehors, vient souvent des murs et des meubles refroidis pendant la nuit.</div>`;
-  brancherCurseur(d.querySelector(".gjour"), { debut, maintenant, ext, sal, bandes, x, y, W, g0, d0 }, d.querySelector("#info-jour"));
+  brancherCurseur(d.querySelector(".gjour"), { debut, maintenant, ext, sal, bandes, x, y, W, g0, d0, niv, yR }, d.querySelector("#info-jour"));
 }
 /** Barre verticale déplaçable au doigt : points sur les courbes et valeurs à l'instant choisi */
 function brancherCurseur(svg, D2, info) {
-  const { debut, maintenant, ext, sal, bandes, x, y, W, g0, d0 } = D2;
-  const grp = svg.querySelector(".gcurseur"), ligne = grp.querySelector("line"), ce = grp.querySelector(".ce"), cs = grp.querySelector(".cs");
+  const { debut, maintenant, ext, sal, bandes, x, y, W, g0, d0, niv, yR } = D2;
+  const grp = svg.querySelector(".gcurseur"), ligne = grp.querySelector("line"), ce = grp.querySelector(".ce"), cs = grp.querySelector(".cs"), cr = grp.querySelector(".cr");
   const interExt = t => {                       // température extérieure interpolée entre deux heures
     for (let i = 1; i < ext.length; i++) if (ext[i][0] >= t) { const [a, va] = ext[i - 1], [b, vb] = ext[i]; return va + (vb - va) * (t - a) / (b - a); }
     const der = ext[ext.length - 1];              // après le dernier point horaire : on garde la dernière valeur (moins d'1 h 30)
@@ -537,8 +570,10 @@ function brancherCurseur(svg, D2, info) {
     ligne.setAttribute("x1", xx); ligne.setAttribute("x2", xx);
     ce.style.display = e === null ? "none" : ""; if (e !== null) { ce.setAttribute("cx", xx); ce.setAttribute("cy", y(e)); }
     cs.style.display = s ? "" : "none"; if (s) { cs.setAttribute("cx", xx); cs.setAttribute("cy", y(s[1])); }
+    let nr = null; for (const p of niv) if (p[0] <= t) nr = p[1]; else break;
+    cr.style.display = nr === null ? "none" : ""; if (nr !== null) { cr.setAttribute("cx", xx); cr.setAttribute("cy", yR(nr)); }
     const hm = new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h");
-    info.innerHTML = `<b>${hm}</b> · <span style="color:${C_TEMP}">dehors ${e === null ? "--" : temp(Math.round(e * 10) / 10)}</span>${s ? ` · <span style="color:#ff8a3a">salon ${temp(s[1])}</span>` : ""}${s && s[5] !== null ? ` · <span style="color:${C_SONDE}">sonde ${temp(s[5])}</span>` : ""}${s && s[4] !== null ? ` · <span style="color:${C_CONS}">consigne ${temp(s[4])}</span>` : ""}${b ? ` · 🔥 en chauffe${s && s[3] ? ` (puissance ${s[3]})` : ""}` : " · poêle à l'arrêt"}`;
+    info.innerHTML = `<b>${hm}</b> · <span style="color:${C_TEMP}">dehors ${e === null ? "--" : temp(Math.round(e * 10) / 10)}</span>${s ? ` · <span style="color:#ff8a3a">salon ${temp(s[1])}</span>` : ""}${s && s[5] !== null ? ` · <span style="color:${C_SONDE}">sonde ${temp(s[5])}</span>` : ""}${s && s[4] !== null ? ` · <span style="color:${C_CONS}">consigne ${temp(s[4])}</span>` : ""}${b ? ` · 🔥 en chauffe${s && s[3] ? ` (puissance ${s[3]})` : ""}` : " · poêle à l'arrêt"}${nr !== null ? ` · <span style="color:${C_RES}">réservoir ${Math.round(nr * 100)} %</span>` : ""}`;
   };
   let actif = false;
   svg.addEventListener("pointerdown", e => { actif = true; placer(e.clientX); });
