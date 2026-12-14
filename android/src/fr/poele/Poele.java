@@ -51,7 +51,7 @@ final class Poele {
     }
 
     static boolean configure(Context ctx) {
-        return !relais(ctx).isEmpty() && !cle(ctx).isEmpty();
+        return !relais(ctx).isEmpty() && (!cle(ctx).isEmpty() || !jeton(ctx).isEmpty());
     }
 
     // ------------------------------------------------------------------ dernier état connu
@@ -119,17 +119,18 @@ final class Poele {
             err = "À configurer";
         } else {
             try {
-                Reponse r = appeler("GET", relais(ctx) + "/widget?cle=" + URLEncoder.encode(cle(ctx), "UTF-8") + "&format=json",
-                        null, null, 25000);
+                // Relié depuis la PWA : le jeton GitHub suffit (lecture seule) ; sinon la clé du widget (KWGT)
+                String k = cle(ctx);
+                Reponse r = k.isEmpty()
+                        ? appeler("GET", relais(ctx) + "/widget?format=json", jeton(ctx), null, 25000)
+                        : appeler("GET", relais(ctx) + "/widget?cle=" + URLEncoder.encode(k, "UTF-8") + "&format=json", null, null, 25000);
                 if (r.code == 200) {
                     JSONObject j = r.json();
                     j.put("recuLe", System.currentTimeMillis());
                     enregistrerEtat(ctx, j);
                     err = "";
                 } else if (r.code == 401) {
-                    String k = cle(ctx);
-                    err = "Clé refusée par le relais (envoyée : " + (k.length() > 8 ? k.substring(0, 4) + "…" + k.substring(k.length() - 4) : k)
-                            + ", " + k.length() + " caractères)";
+                    err = "Accès refusé par le relais : dans la PWA, Réglages › « Activer les widgets Android »";
                 }
                 else err = "Relais : erreur " + r.code;
             } catch (Exception e) {
@@ -213,8 +214,11 @@ final class Poele {
     // ------------------------------------------------------------------ PWA
 
     /** Ouvre la PWA installée par Chrome (WebAPK) si on la trouve, sinon l'adresse dans le navigateur. */
-    static void ouvrirAppli(Context ctx) {
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(appli(ctx))).addCategory(Intent.CATEGORY_BROWSABLE)
+    static void ouvrirAppli(Context ctx) { ouvrirAppli(ctx, ""); }
+
+    /** suffixe : ajouté à l'adresse, par exemple "?widgets=1" pour montrer le bouton de liaison. */
+    static void ouvrirAppli(Context ctx, String suffixe) {
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(appli(ctx) + suffixe)).addCategory(Intent.CATEGORY_BROWSABLE)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             List<ResolveInfo> l = ctx.getPackageManager().queryIntentActivities(i, PackageManager.MATCH_ALL);

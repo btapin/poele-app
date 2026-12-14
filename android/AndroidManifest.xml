@@ -46,6 +46,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Lien envoyé par la PWA (« Activer les widgets Android ») : relais + jeton, sans saisie. -->
+        <activity
+            android:name=".LiaisonActivity"
+            android:exported="true"
+            android:theme="@style/Dialogue"
+            android:taskAffinity="fr.poele.liaison"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="poele" android:host="config" />
+            </intent-filter>
+        </activity>
+
         <!-- « Allumer / éteindre le poêle ? » après un appui sur le widget Marche/Arrêt. -->
         <activity
             android:name=".CommandeActivity"

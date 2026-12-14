@@ -43,6 +43,12 @@ public class ReglagesActivity extends Activity {
         setContentView(s);
 
         titre(c, "Widgets du poêle");
+        note(c, "Le plus simple : dans la PWA du poêle, Réglages › « Activer les widgets Android ». Rien à saisir ici.");
+        Button pwa = new Button(this);
+        pwa.setText("Ouvrir la PWA pour relier les widgets");
+        pwa.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { Poele.ouvrirAppli(ReglagesActivity.this, "?widgets=1"); } });
+        c.addView(pwa, new LinearLayout.LayoutParams(-1, -2));
+        titre(c, "Réglage manuel (facultatif)");
         note(c, "Les widgets lisent le relais Cloudflare avec la même clé que KWGT. Tu peux coller ici l'adresse complète "
                 + "du widget KWGT (…/widget?cle=…) : l'adresse et la clé seront séparées toutes seules.");
         relais = champ(c, "Adresse du relais", "https://poele.xxxx.workers.dev", Poele.relais(this), InputType.TYPE_TEXT_VARIATION_URI);
