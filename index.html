@@ -774,6 +774,12 @@
     <p class="hint">Surveillance toutes les 5 minutes. Alerte température : une notification quand le salon passe sous le seuil bas ou au-dessus du seuil haut, puis plus rien tant que la température n'est pas revenue (à 0,5 °C près). Chaque téléphone s'active séparément. iPhone : appli sur l'écran d'accueil et iOS 16.4 minimum.</p>
   </div>
 
+  <div class="bloc" id="cardWidgets" hidden>
+    <h3>📱 Widgets Android</h3>
+    <p class="hint">Installe d'abord l'appli des widgets (<a href="poele.apk">poele.apk</a>), puis touche ce bouton : elle reçoit l'adresse du relais et ton jeton, sans rien à saisir.</p>
+    <button class="save dirty" id="btnWidgets" type="button">Activer les widgets Android</button>
+  </div>
+
   <details class="bloc" id="avance">
     <summary><h3>⚙️ Paramètres avancés</h3></summary>
     <label class="f">Adresse du relais Cloudflare<input type="text" id="relais" placeholder="https://poele.xxxx.workers.dev" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
@@ -1648,6 +1654,21 @@ $("btnForgetNo").addEventListener("click", () => $("confirmForget").classList.re
 $("btnForgetYes").addEventListener("click", () => {
   store.del("poele.token"); cfg.token = ""; $("confirmForget").classList.remove("show"); $("dlg").close(); demarrer();
 });
+
+/* ---------- Widgets Android : transmet relais + jeton + prénom à l'appli des widgets ---------- */
+const ANDROID = /Android/i.test(navigator.userAgent);
+$("cardWidgets").hidden = !ANDROID;
+$("btnWidgets").addEventListener("click", () => {
+  if (!cfg.token || !cfg.relais) { toast("Renseigne d'abord le jeton et l'adresse du relais"); return; }
+  const q = new URLSearchParams({ r: cfg.relais, j: cfg.token, q: cfg.qui || "" });
+  const apk = new URL("poele.apk", location.href).href;
+  location.href = `intent://config?${q}#Intent;scheme=poele;package=fr.poele;S.browser_fallback_url=${encodeURIComponent(apk)};end`;
+});
+// Ouverte par l'appli des widgets pas encore reliée : on montre directement le bouton
+if (ANDROID && new URLSearchParams(location.search).has("widgets")) {
+  history.replaceState(null, "", location.pathname);
+  setTimeout(() => { if (cfg.token) { ouvrirReglages(); $("cardWidgets").scrollIntoView({ block: "center" }); } }, 600);
+}
 
 /* ---------- Démarrage ---------- */
 /* ---------- Sélecteurs d'heure et de date maison (remplacent ceux d'Android) ---------- */
