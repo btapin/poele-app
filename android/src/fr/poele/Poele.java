@@ -42,7 +42,7 @@ final class Poele {
     }
 
     static String relais(Context ctx) { return prefs(ctx).getString("relais", ""); }
-    static String cle(Context ctx) { return prefs(ctx).getString("cle", ""); }
+    static String cle(Context ctx) { return prefs(ctx).getString("cle", "").replaceAll("[^A-Za-z0-9_\\-]", ""); }
     static String jeton(Context ctx) { return prefs(ctx).getString("jeton", ""); }
     static String prenom(Context ctx) { return prefs(ctx).getString("prenom", ""); }
     static String appli(Context ctx) {
@@ -126,7 +126,11 @@ final class Poele {
                     j.put("recuLe", System.currentTimeMillis());
                     enregistrerEtat(ctx, j);
                     err = "";
-                } else if (r.code == 401) err = "Clé refusée";
+                } else if (r.code == 401) {
+                    String k = cle(ctx);
+                    err = "Clé refusée par le relais (envoyée : " + (k.length() > 8 ? k.substring(0, 4) + "…" + k.substring(k.length() - 4) : k)
+                            + ", " + k.length() + " caractères)";
+                }
                 else err = "Relais : erreur " + r.code;
             } catch (Exception e) {
                 err = "Pas de réseau";

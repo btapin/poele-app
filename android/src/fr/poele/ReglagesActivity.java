@@ -85,6 +85,9 @@ public class ReglagesActivity extends Activity {
         }
         java.util.regex.Matcher h = java.util.regex.Pattern.compile("^(https?://)?[^/?#\\s]+").matcher(r);
         if (h.find()) r = h.group();          // « …workers.dev/widget » ou « …/ » : on garde l'hôte
+        // Caractères invisibles ou parasites du copier-coller (espaces insécables, largeur nulle, guillemets, `…`)
+        k = k.replaceAll("[^A-Za-z0-9_\\-]", "");
+        r = r.replaceAll("[\\s\\u00A0\\u200B-\\u200D\\u2060\\uFEFF`'\"<>]", "");
         r = r.replaceAll("/+$", "");
         if (!r.isEmpty() && !r.startsWith("http")) r = "https://" + r;
         relais.setText(r);
