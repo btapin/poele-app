@@ -46,7 +46,7 @@ public class ReglagesActivity extends Activity {
         note(c, "Les widgets lisent le relais Cloudflare avec la même clé que KWGT. Tu peux coller ici l'adresse complète "
                 + "du widget KWGT (…/widget?cle=…) : l'adresse et la clé seront séparées toutes seules.");
         relais = champ(c, "Adresse du relais", "https://poele.xxxx.workers.dev", Poele.relais(this), InputType.TYPE_TEXT_VARIATION_URI);
-        cle = champ(c, "Clé du widget", "", Poele.cle(this), InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        cle = champ(c, "Clé du widget", "", Poele.cle(this), InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         appli = champ(c, "Adresse de l'appli (PWA)", Poele.APPLI_DEFAUT, Poele.prefs(this).getString("appli", ""), InputType.TYPE_TEXT_VARIATION_URI);
 
         titre(c, "Marche / arrêt (facultatif)");
@@ -72,14 +72,19 @@ public class ReglagesActivity extends Activity {
 
     private void enregistrer() {
         String r = relais.getText().toString().trim(), k = cle.getText().toString().trim();
-        // Adresse KWGT collée en entier : https://…/widget?cle=XXX&format=kwgt
-        try {
-            Uri u = Uri.parse(r);
-            if (u.getQueryParameter("cle") != null) {
-                if (k.isEmpty()) k = u.getQueryParameter("cle");
-                r = u.getScheme() + "://" + u.getAuthority();
+        // Adresse KWGT collée en entier (dans l'un ou l'autre champ) : https://…/widget?cle=XXX&format=kwgt&t=…
+        // La clé de l'adresse l'emporte toujours ; l'adresse du relais est réduite à https://hôte.
+        for (String t : new String[]{k, r}) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("[?&]cle=([^&#\\s]+)").matcher(t);
+            if (m.find()) {
+                k = Uri.decode(m.group(1)).trim();
+                java.util.regex.Matcher h = java.util.regex.Pattern.compile("https?://[^/?#\\s]+").matcher(t);
+                if (h.find()) r = h.group();
+                break;
             }
-        } catch (RuntimeException ignore) { }
+        }
+        java.util.regex.Matcher h = java.util.regex.Pattern.compile("^(https?://)?[^/?#\\s]+").matcher(r);
+        if (h.find()) r = h.group();          // « …workers.dev/widget » ou « …/ » : on garde l'hôte
         r = r.replaceAll("/+$", "");
         if (!r.isEmpty() && !r.startsWith("http")) r = "https://" + r;
         relais.setText(r);
