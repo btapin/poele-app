@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Couleurs reprises de la PWA (thème sombre) et du widget KWGT du relais. -->
+<resources>
+    <color name="fond">#E61C1813</color>
+    <color name="texte">#F3ECE4</color>
+    <color name="doux">#B8AA9A</color>
+    <color name="feu">#FF7A2F</color>
+    <color name="froid">#A8C8FF</color>
+    <color name="alarme">#FF6B6B</color>
+    <color name="rond">#2C251D</color>
+</resources>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marche/arrêt : l'état du poêle ; un appui propose de l'allumer ou de l'éteindre. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/racine"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center"
+    android:padding="6dp"
+    android:background="@drawable/fond_widget">
+
+    <FrameLayout
+        android:layout_width="40dp" android:layout_height="40dp"
+        android:background="@drawable/rond">
+        <TextView
+            android:id="@+id/icone"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:gravity="center" android:textSize="20sp" android:text="🔥"
+            android:visibility="gone" android:importantForAccessibility="no" />
+        <ImageView
+            android:id="@+id/symbole"
+            android:layout_width="22dp" android:layout_height="22dp"
+            android:layout_gravity="center"
+            android:src="@drawable/marche" android:importantForAccessibility="no" />
+        <ProgressBar
+            android:id="@+id/attente"
+            android:layout_width="26dp" android:layout_height="26dp"
+            android:layout_gravity="center"
+            android:indeterminate="true" android:visibility="gone" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/statut"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:gravity="center"
+        android:maxLines="1" android:ellipsize="end"
+        android:textSize="12sp" android:textStyle="bold" android:textColor="@color/texte"
+        android:text="Poêle" />
+</LinearLayout>
