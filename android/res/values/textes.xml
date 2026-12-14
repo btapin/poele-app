@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="etat_nom">État du poêle</string>
+    <string name="etat_description">Température, consigne et marche ou arrêt. Un appui ouvre l\'appli.</string>
+    <string name="reservoir_nom">Réservoir du poêle</string>
+    <string name="reservoir_description">Niveau estimé du réservoir de granulés. Un appui ouvre l\'appli.</string>
+    <string name="marche_nom">Marche / arrêt du poêle</string>
+    <string name="marche_description">Affiche si le poêle chauffe. Un appui propose de l\'allumer ou de l\'éteindre.</string>
+    <string name="raccourci_reglages">Réglages des widgets</string>
+</resources>

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Appli Android du poêle : uniquement des widgets d'écran d'accueil. L'appli elle-même reste la PWA (Chrome) :
+     l'icône et les widgets d'état l'ouvrent. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.poele">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Pour retrouver la PWA installée (WebAPK de Chrome) qui gère l'adresse de l'appli. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="Poêle"
+        android:icon="@drawable/icone"
+        android:allowBackup="false"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+
+        <!-- Icône de l'appli : ouvre la PWA (ou les réglages tant que rien n'est configuré). -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/raccourcis" />
+        </activity>
+
+        <!-- Réglages : relais, clé du widget, adresse de la PWA, jeton pour la marche/arrêt. -->
+        <activity
+            android:name=".ReglagesActivity"
+            android:exported="true"
+            android:label="Réglages des widgets"
+            android:taskAffinity="fr.poele.reglages"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- « Allumer / éteindre le poêle ? » après un appui sur le widget Marche/Arrêt. -->
+        <activity
+            android:name=".CommandeActivity"
+            android:exported="false"
+            android:theme="@style/Dialogue"
+            android:taskAffinity="fr.poele.commande"
+            android:excludeFromRecents="true"
+            android:noHistory="true" />
+
+        <receiver android:name=".WidgetEtat" android:label="@string/etat_nom" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_etat" />
+        </receiver>
+        <receiver android:name=".WidgetReservoir" android:label="@string/reservoir_nom" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_reservoir" />
+        </receiver>
+        <receiver android:name=".WidgetMarche" android:label="@string/marche_nom" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_marche" />
+        </receiver>
+
+        <!-- Rafraîchissement toutes les 15 min environ (alarme inexacte, sans réveiller le téléphone). -->
+        <receiver android:name=".Rafraichir" android:exported="false" />
+    </application>
+</manifest>

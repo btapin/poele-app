@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Jauge du réservoir : cuve dessinée (bitmap) + pourcentage et temps de chauffe restant. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/racine"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="6dp" android:paddingBottom="6dp"
+    android:background="@drawable/fond_widget">
+
+    <ImageView
+        android:id="@+id/cuve"
+        android:layout_width="28dp" android:layout_height="44dp"
+        android:scaleType="fitCenter" android:importantForAccessibility="no" />
+
+    <LinearLayout
+        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:layout_marginStart="10dp" android:orientation="vertical">
+        <TextView
+            android:id="@+id/pourcent"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textSize="22sp" android:textStyle="bold" android:textColor="@color/texte"
+            android:maxLines="1" android:text="-- %" />
+        <TextView
+            android:id="@+id/detail"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="12sp" android:textColor="@color/doux"
+            android:maxLines="2" android:ellipsize="end" android:text="Réservoir" />
+    </LinearLayout>
+</LinearLayout>
