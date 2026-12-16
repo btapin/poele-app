@@ -246,13 +246,20 @@ function minutesDepuis(ms) {
   if (chauffes.enCours) seg(Date.parse(chauffes.enCours.debut), Date.now());
   return Math.round(m);
 }
+/** Moment où un sac a été terminé : sa création, sauf s'il a été déclaré après coup pour un jour
+    précédent (on prend alors la fin de ce jour-là). Sinon une déclaration en retard remettait
+    à zéro le compte des remplissages et la jauge. */
+function quandSac(b) {
+  const finJour = /^\d{4}-\d\d-\d\d$/.test(b.date || "") ? new Date(`${b.date}T23:59:59`).toISOString() : "";
+  return finJour && finJour < b.cree ? finJour : b.cree;
+}
 /** État du réservoir : dernier remplissage (bouton ou sac déclaré), heures de chauffe depuis, autonomie estimée */
 function etatReservoir() {
   if (!D) return null;
   const capa = Number(R().reservoir) || 0.5;
   const sacsSalon = D.brulages.filter(b => b.poele === "salon" && b.cree);
   const pleins = ((reservoir && reservoir.recharges) || []).map(x => ({ le: x.le, qui: x.qui, type: "rempli" }))
-    .concat(sacsSalon.map(b => ({ le: b.cree, qui: b.qui, type: "sac" }))).sort((a, b) => a.le < b.le ? 1 : -1);
+    .concat(sacsSalon.map(b => ({ le: quandSac(b), qui: b.qui, type: "sac" }))).sort((a, b) => a.le < b.le ? 1 : -1);
   const dernier = pleins[0];
   // Autonomie : d'abord ce qui a été observé entre deux « Rempli » consécutifs (médiane des 6 derniers),
   // sinon l'estimation à partir des sacs déclarés. S'ajuste donc à chaque remplissage.
@@ -267,7 +274,7 @@ function etatReservoir() {
   const autonomie = observee ?? (hps ? hps * capa : null);
   const source = observee !== null ? "remplissages" : hps ? "sacs" : null, nbObs = observee !== null ? bons.length : rs.sacs || 0;
   const heures = dernier ? minutesDepuis(Date.parse(dernier.le)) / 60 : null;
-  const dernierSac = sacsSalon.map(b => b.cree).sort().pop() || "";
+  const dernierSac = sacsSalon.map(quandSac).sort().pop() || "";
   const depuisSac = ((reservoir && reservoir.recharges) || []).filter(x => x.le > dernierSac).length;
   const reste = autonomie !== null && heures !== null ? Math.max(0, 1 - heures / autonomie) : null;
   const depasse = autonomie !== null && heures !== null && heures > autonomie ? heures - autonomie : 0;
