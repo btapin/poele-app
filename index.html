@@ -20,7 +20,7 @@
   html, body { overflow-x: hidden; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
-    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    font: 16px/1.4 "Outfit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   main { max-width: 480px; margin: 0 auto; padding: 18px 16px calc(32px + env(safe-area-inset-bottom)); }
   header { display: flex; align-items: center; justify-content: space-between; margin: 4px 2px 16px; }
   header h1 { font-size: 22px; margin: 0; letter-spacing: .2px; }
@@ -59,7 +59,7 @@
   .b-off { background: var(--card2); color: var(--text) !important; border: 1px solid var(--line) !important; }
   .b-refresh { grid-column: 1 / -1; background: transparent; color: var(--muted) !important;
     border: 1px dashed var(--line) !important; font-weight: 600 !important; padding: 11px !important; }
-  button:disabled { opacity: .45; cursor: default; }
+  button:disabled { opacity: .6; cursor: default; filter: saturate(.4); }
 
   .banner { display: none; margin-top: 14px; padding: 10px 12px; border-radius: 12px; font-size: 14px;
     background: var(--card2); align-items: center; gap: 10px; }
@@ -345,32 +345,21 @@
   .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; visibility: visible; }
   .welcome p { color: var(--muted); font-size: 15px; }
 
-  /* ---------- Navigation (barre du bas) : Poêle | Granulés, qui s'ouvre sur ses 4 onglets ---------- */
-  .nav { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 20;
-    width: min(calc(100% - 20px), 470px); display: flex; gap: 4px; padding: 6px;
-    background: rgba(24,26,38,.9); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(140,150,190,.18); border-radius: 24px; box-shadow: 0 10px 30px rgba(0,0,0,.45); font-family: "Outfit", system-ui, sans-serif; }
-  .nav button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 12px 6px; border: 0; border-radius: 18px;
-    background: transparent; color: #8f97b3; font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; }
-  .nav button svg { width: 22px; height: 22px; flex: none; }
-  .nb-poele, .nb-gran { flex: 1 1 50%; transition: flex .4s cubic-bezier(.4,0,.2,1), opacity .25s, padding .4s; }
-  .nb-poele span, .nb-gran span { transition: opacity .2s, max-width .4s; max-width: 120px; }
-  .nb-poele.sel { background: linear-gradient(135deg, rgba(255,162,74,.25), rgba(242,107,29,.22)); color: var(--fire2); }
-  .nb-gran:active { background: rgba(79,124,255,.15); }
-  .nav .sous { display: flex; gap: 2px; flex: 0 1 0; min-width: 0; overflow: hidden; }
-  .nav .sous button { flex: 1; flex-direction: column; gap: 2px; padding: 7px 0 6px; font-size: 11.5px; font-weight: 500; border-radius: 15px;
-    opacity: 0; transform: translateY(8px); transition: opacity .3s, transform .3s, background .2s; }
-  .nav .sous button.sel { background: rgba(79,124,255,.22); color: #a9bcff; }
-  .nav.ouvert .nb-poele { flex: 0 0 50px; padding: 12px 0; }
-  .nav.ouvert .nb-poele span, .nav.ouvert .nb-gran span { opacity: 0; max-width: 0; }
-  .nav.ouvert .nb-gran { flex: 0 0 0; padding: 0; opacity: 0; }
-  .nav.ouvert .nb-poele::after { content: ""; position: absolute; }
-  .nav.ouvert .sous { flex: 1 1 auto; border-left: 1px solid rgba(140,150,190,.18); padding-left: 4px; }
-  .nav.ouvert .sous button { opacity: 1; transform: none; }
-  .nav.ouvert .sous button:nth-child(1) { transition-delay: .12s; } .nav.ouvert .sous button:nth-child(2) { transition-delay: .18s; }
-  .nav.ouvert .sous button:nth-child(3) { transition-delay: .24s; } .nav.ouvert .sous button:nth-child(4) { transition-delay: .30s; }
-  body.avec-nav main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
-  body.avec-nav .toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
+  /* ---------- Navigation (barre du bas) : 5 onglets fixes ---------- */
+  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(5, 1fr);
+    padding: 6px max(8px, calc(50% - 240px)) calc(6px + env(safe-area-inset-bottom));
+    background: rgba(22,19,15,.94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid var(--line); font-family: "Outfit", system-ui, sans-serif; }
+  .nav[hidden] { display: none; }
+  .nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 52px;
+    padding: 6px 2px; border: 0; border-radius: 14px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 500;
+    white-space: nowrap; cursor: pointer; }
+  .nav button svg { width: 23px; height: 23px; flex: none; }
+  .nav button.sel { color: var(--fire2); font-weight: 600; }
+  .nav button.sel svg { filter: drop-shadow(0 0 6px rgba(255,122,47,.45)); }
+  .nav button:active { background: rgba(255,255,255,.05); }
+  body.avec-nav main { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  body.avec-nav .toast { bottom: calc(82px + env(safe-area-inset-bottom)); }
 
   /* ---------- Granulés : thème inspiré de Granulo ---------- */
   body.vg { background: radial-gradient(70% 45% at 85% 18%, rgba(255,120,40,.13), transparent 70%),
@@ -379,7 +368,7 @@
   body.vg .icon-btn { background: rgba(30,34,52,.9); border-color: rgba(140,150,190,.2); }
   #vueGranules, #gSheet { --gcarte: #181c2c; --gtexte: #eef1fa; --gmuet: #8f97b3; --gbord: rgba(140,150,190,.16); --gcase: #232838;
     font-family: "Outfit", system-ui, sans-serif; color: var(--gtexte); }
-  #vueGranules { padding-bottom: 70px; }
+  #vueGranules { padding-bottom: 8px; }
   .gcarte { display: block; width: 100%; text-align: left; font: inherit; color: inherit; margin-bottom: 14px; padding: 18px;
     background: linear-gradient(160deg, rgba(31,36,56,.92), rgba(20,23,36,.92)); border: 1px solid var(--gbord); border-radius: 24px;
     box-shadow: 0 8px 24px rgba(0,0,0,.25); }
@@ -623,6 +612,81 @@
   .gpetitbtn { margin-top: 6px; padding: 13px 12px; border-radius: 14px; border: 1px solid var(--gbord); background: #252a3c; color: #8fa8ff; font: inherit; font-weight: 600; }
   .gmarq { margin-top: 8px; }
   .gmarq input { width: 90px !important; flex: none; text-align: center; }
+
+  /* ---------- Refonte UX/UI (déc. 2026) ---------- */
+  .tete-actions { display: flex; align-items: center; gap: 8px; }
+  .tete-actions .main { padding: 10px 14px; font-size: 14.5px; border-radius: 12px; }
+  .tete-actions .main[hidden] { display: none; }
+  .heroprog { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 11px 13px; border-radius: 14px;
+    background: var(--card2); border: 1px solid var(--line); }
+  .heroprog[hidden] { display: none; }
+  .hp-ic { font-size: 20px; flex: none; }
+  .heroprog b { display: block; font-size: 14.5px; } .heroprog small { display: block; color: var(--muted); font-size: 13px; margin-top: 1px; }
+  .ligne-maj { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+  .ligne-maj .meta { margin: 0; }
+  .ligne-maj .icon-btn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .ligne-maj .icon-btn svg { width: 20px; height: 20px; }
+  .ligne-maj .icon-btn.tourne svg { animation: spin .8s linear infinite; }
+  .abs-pied { display: flex; gap: 10px; } .abs-pied > * { flex: 1; } .abs-pied > [hidden] { display: none; }
+  .toast.avec-action { width: max-content; max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 14px; padding-right: 8px; }
+  .toast-annuler { border: 0; background: transparent; color: #b4501a; font: inherit; font-weight: 700; padding: 8px 10px; border-radius: 10px; cursor: pointer; }
+  .groupe-notif { margin: 14px 0 2px; font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .7px; color: var(--muted); }
+  .ligne-bloc { display: grid !important; grid-template-columns: 1fr auto; align-items: center; text-align: left; gap: 2px 10px; }
+  .ligne-bloc small { grid-column: 1; color: var(--muted); font-size: 13px; font-weight: 500; }
+  .ligne-bloc > span:last-child { grid-column: 2; grid-row: 1 / span 2; font-size: 22px; color: var(--muted); }
+  .prog-seuils { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  #dlgAbs .note, .note { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+
+  /* Granulés : même univers brun / orange que l'écran Poêle */
+  body.vg { background: var(--bg); }
+  body.vg .icon-btn { background: var(--card); border-color: var(--line); }
+  #vueGranules, #gSheet { --gcarte: #211c17; --gtexte: #f4ede4; --gmuet: #a8998a; --gbord: #3a3229; --gcase: #2a241e; }
+  #gSheet { background: #211c17 !important; border-color: #3a3229 !important; }
+  dialog.picker.g, #gSheet .champ-sel { background: #211c17; border-color: #3a3229; color: #f4ede4; }
+  .gres.g { background: #211c17; border-color: #3a3229; color: #f4ede4; }
+  .gcarte, .gcarte.orangee, .gstock, .gtuile { background: #211c17 !important; border-color: #3a3229 !important; box-shadow: none !important; }
+  .gbtn-ic, .gic { background: #2a241e !important; border-color: #3a3229 !important; }
+  .gseg { background: #2a241e !important; border-color: #3a3229 !important; }
+  .gseg button.sel, .gseg button.sel.bleu, .gseg.quatre button.sel { background: #ff7a2f !important; color: #1a120b !important; box-shadow: none !important; }
+  .gseg button[data-gportee].sel { background: #3a2516 !important; color: #ffb347 !important; }
+  .gsvg .ggrille { stroke: rgba(244,237,228,.09) !important; }
+  .ginfo { background: #2a241e !important; color: #f4ede4 !important; }
+  .gitem.orange { background: #2a241e !important; border-color: #3a3229 !important; }
+  .gchips button.sel { background: #f4ede4 !important; color: #16130f !important; }
+  .gmini { background: #2a241e; border-color: #3a3229; } .gmini span { color: #c9bcae; }
+
+  /* Statistiques : chiffres clés, blocs repliables, mode Modifier */
+  .gstats-barre { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .gstats-barre > .gpilule { flex: 1; min-width: 0; margin-bottom: 0; }
+  .gmodifier { width: auto !important; height: 44px !important; padding: 0 14px; gap: 6px; display: inline-flex; align-items: center; font-weight: 600; font-size: 14px; color: var(--gtexte); }
+  .gkpi { margin: 12px 0 14px !important; }
+  .gkpi .gmini b { font-size: 15px; text-align: center; }
+  .gstat { position: relative; }
+  .gstat > .gtete, .gstat > .gseg { margin-right: 46px; }
+  .gstat.gagrandir > .gseg { margin-right: 92px; }
+  .gstat .gplein { right: 58px; }
+  .gplier { position: absolute; top: 12px; right: 12px; width: 40px !important; height: 40px !important; z-index: 2; font-size: 16px; color: var(--gmuet); }
+  .gstat.replie { padding: 0; }
+  .gstat-ouvrir { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; min-height: 56px; padding: 14px 18px;
+    border: 0; background: transparent; color: var(--gtexte); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+  .gstat-ouvrir span { color: var(--gmuet); font-size: 18px; }
+  .gstats-masques { display: block; width: 100%; min-height: 48px; margin: 4px 0 14px; border: 1px dashed #3a3229; border-radius: 16px; background: transparent;
+    color: var(--gmuet); font: inherit; font-size: 14px; cursor: pointer; }
+  .gstats-liste { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 14px; }
+  .gstats-ligne { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 14px; border-radius: 14px; background: #2a241e; border: 1px solid #3a3229; }
+  .gstats-ligne span { flex: 1; min-width: 0; font-size: 14.5px; }
+  .gstats-ligne .gbtn-ic { width: 44px; height: 44px; flex: none; }
+  .gstats-ligne.masque span { color: var(--gmuet); }
+  .gpetitbtn { min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid #3a3229; background: #211c17; color: #ffb347; font: inherit; font-weight: 600; cursor: pointer; }
+  .gstats-reset { width: 100%; min-height: 48px; margin-top: 6px; border-radius: 14px; border: 1px solid #3a3229; background: transparent; color: var(--gtexte); font: inherit; font-weight: 600; cursor: pointer; }
+
+  /* Accessibilité */
+  :focus-visible { outline: 2px solid #ffb347; outline-offset: 2px; }
+  .icon-btn { min-width: 44px; min-height: 44px; }
+  .gmini small { font-size: 12px; } .gmini span { font-size: 12.5px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  }
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -634,7 +698,10 @@
       <h1 id="nom">Poêle</h1>
       <small>Pilotage à distance</small>
     </div>
-    <button class="icon-btn" id="btnSettings" aria-label="Réglages">⚙︎</button>
+    <div class="tete-actions">
+      <button class="main b-on" id="btnAjouter" type="button" hidden>＋ Ajouter</button>
+      <button class="icon-btn" id="btnSettings" aria-label="Réglages">⚙︎</button>
+    </div>
   </header>
 
   <section class="card welcome" id="welcome" hidden>
@@ -649,17 +716,17 @@
       <span class="pill"><span class="dot"></span><span id="etat">—</span></span>
       <div class="temps">
         <div class="big" id="temp">--<sup>°C</sup></div>
-        <div class="sub">Consigne<br><b id="consigne">--</b></div>
+        <div class="sub"><span id="cibleLib">Consigne</span><br><b id="consigne">--</b></div>
       </div>
+      <div class="heroprog" id="heroProg" hidden><span class="hp-ic" id="heroProgIc" aria-hidden="true"></span><div><b id="heroProgTitre"></b><small id="heroProgSous"></small></div></div>
       <div class="alerte" id="alerte"></div>
-      <div class="meta" id="maj">Pas encore de relevé</div>
+      <div class="ligne-maj"><span class="meta" id="maj">Pas encore de relevé</span>
+        <button class="icon-btn" id="btnRefresh" aria-label="Relever la température maintenant"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></div>
       <div class="meta" id="sourceTemp"></div>
-      <div class="meta" id="derniere"></div>
 
       <div class="actions">
-        <button class="main b-on" id="btnOn">🔥 Allumer</button>
-        <button class="main b-off" id="btnOff">✖ Éteindre</button>
-        <button class="main b-refresh" id="btnRefresh">↻ Relever la température maintenant</button>
+        <button class="main b-on" id="btnOn"><span aria-hidden="true">🔥</span> Allumer</button>
+        <button class="main b-off" id="btnOff"><span aria-hidden="true">✖</span> Éteindre</button>
       </div>
       <div id="jaugeRes"></div>
       <div class="minuterie" id="minuterie" hidden>
@@ -672,8 +739,9 @@
     <section class="card" id="cardPoele">
       <h2>Réglages du poêle</h2>
       <div class="fld">
-        <div class="lab"><span>🌡️ Consigne</span><span id="consInfo"></span></div>
-        <div class="stepper"><button data-c="-1">−</button><output id="vcons">--</output><button data-c="1">+</button></div>
+        <div class="lab"><span><span aria-hidden="true">🌡️</span> Consigne du poêle</span><span id="consInfo"></span></div>
+        <div class="stepper"><button data-c="-1" aria-label="Baisser la consigne">−</button><output id="vcons">--</output><button data-c="1" aria-label="Monter la consigne">+</button></div>
+        <p class="note">La chauffe vise cette valeur. Le mode automatique allume et éteint le poêle selon la plage du programme.</p>
       </div>
       <div class="fld">
         <div class="lab"><span>🔥 Puissance</span><span id="puisInfo"></span></div>
@@ -706,18 +774,8 @@
       <div class="progs-tete"><span>📅 Programmes</span><button type="button" class="btn-prog" id="btnNouveauProg">＋ Nouveau</button></div>
       <div id="listeProgs" class="progs"><p class="hint">Chargement…</p></div>
       <div class="option-auto">
-        <div class="ligne-switch"><span>🧳 Mode absence (hors-gel)</span><label class="switch"><input type="checkbox" id="absOn"><span class="slider"></span></label></div>
-        <div class="grid2" id="absChamps" hidden>
-          <label class="f">Jusqu'au (inclus)<input type="date" id="absFin"></label>
-          <label class="f">Garder au moins
-            <div class="stepper"><button data-t="hg" data-d="-0.5">−</button><output id="vhg">12</output><button data-t="hg" data-d="0.5">+</button></div>
-          </label>
-        </div>
-        <p class="hint" id="absHint" hidden>Pendant l'absence, la plage horaire est ignorée : le poêle ne s'allume que si la pièce passe sous ce minimum, et s'éteint 2 °C au-dessus.</p>
-      </div>
-      <div class="ligne-actions" id="actionsAuto">
-        <button class="save annuler" id="btnCancelAuto">Annuler</button>
-        <button class="save" id="btnSave">Enregistrer le mode absence</button>
+        <div class="ligne-switch"><span><span aria-hidden="true">🧳</span> Mode absence</span><span class="sub" id="absEtat">Désactivé</span></div>
+        <div id="absBoutons"><button class="save" type="button" id="btnAbsence">Partir en absence…</button></div>
       </div>
       <p class="hint">Vérification toutes les 5 minutes par le relais. Pendant un programme, le poêle s'allume sous le minimum et s'éteint au-dessus du maximum ; il est éteint à l'heure de fin. Hors programme, il n'est pas touché.</p>
     </section>
@@ -754,14 +812,16 @@
     <h3>🔔 Notifications</h3>
     <div class="sub" id="notifTxt">--</div>
     <div class="checks">
-      <label>🔥 Allumage et extinction <span class="switch"><input type="checkbox" id="nMarche" checked><span class="slider"></span></span></label>
-      <label>⚠️ Alarmes et poêle injoignable <span class="switch"><input type="checkbox" id="nAlarmes" checked><span class="slider"></span></span></label>
-      <label>⚙️ Changements de réglages <span class="switch"><input type="checkbox" id="nReglages" checked><span class="slider"></span></span></label>
-      <label>🪣 Réservoir du salon bientôt vide <span class="switch"><input type="checkbox" id="nReservoir" checked><span class="slider"></span></span></label>
-      <label>🧹 Rappels d'entretien (18 h) <span class="switch"><input type="checkbox" id="nEntretien" checked><span class="slider"></span></span></label>
-      <label>📦 Stock de granulés bas <span class="switch"><input type="checkbox" id="nStock" checked><span class="slider"></span></span></label>
-      <label>📊 Bilan mensuel (le 1er à 9 h) <span class="switch"><input type="checkbox" id="nBilan" checked><span class="slider"></span></span></label>
-      <label>🌡️ Alerte température <span class="switch"><input type="checkbox" id="nTemp"><span class="slider"></span></span></label>
+      <div class="groupe-notif">Poêle</div>
+      <label>Allumage et extinction <span class="switch"><input type="checkbox" id="nMarche" checked><span class="slider"></span></span></label>
+      <label>Alarmes et poêle injoignable <span class="switch"><input type="checkbox" id="nAlarmes" checked><span class="slider"></span></span></label>
+      <label>Changements de réglages <span class="switch"><input type="checkbox" id="nReglages" checked><span class="slider"></span></span></label>
+      <label>Alerte température <span class="switch"><input type="checkbox" id="nTemp"><span class="slider"></span></span></label>
+      <div class="groupe-notif">Granulés</div>
+      <label>Réservoir du salon bientôt vide <span class="switch"><input type="checkbox" id="nReservoir" checked><span class="slider"></span></span></label>
+      <label>Stock de granulés bas <span class="switch"><input type="checkbox" id="nStock" checked><span class="slider"></span></span></label>
+      <label>Rappels d'entretien (18 h) <span class="switch"><input type="checkbox" id="nEntretien" checked><span class="slider"></span></span></label>
+      <label>Bilan mensuel (le 1er à 9 h) <span class="switch"><input type="checkbox" id="nBilan" checked><span class="slider"></span></span></label>
     </div>
     <div class="two" id="tempSeuils" hidden>
       <label class="f">🥶 Si moins de (°C)<input type="number" id="nTempBas" inputmode="decimal" step="0.5" min="5" max="35" value="17"></label>
@@ -773,6 +833,8 @@
     </div>
     <p class="hint">Surveillance toutes les 5 minutes. Alerte température : une notification quand le salon passe sous le seuil bas ou au-dessus du seuil haut, puis plus rien tant que la température n'est pas revenue (à 0,5 °C près). Chaque téléphone s'active séparément. iPhone : appli sur l'écran d'accueil et iOS 16.4 minimum.</p>
   </div>
+
+  <button class="bloc ligne-bloc" id="btnReglGran" type="button"><span><span aria-hidden="true">🪵</span> Granulés</span><small>Ville, saison, capacité, seuils</small><span aria-hidden="true">›</span></button>
 
   <div class="bloc" id="cardWidgets" hidden>
     <h3>📱 Widgets Android</h3>
@@ -787,7 +849,7 @@
     <label class="f">Jeton d'accès<input type="password" id="token" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
     <button class="save danger" id="btnForget" type="button">Oublier le jeton sur ce téléphone</button>
     <div class="confirm" id="confirmForget">
-      <div>Êtes-vous sûr de vouloir oublier le jeton ? L'appli ne pourra plus piloter le poêle tant qu'il n'aura pas été ressaisi.</div>
+      <div>Oublier le jeton sur ce téléphone ? Tu ne pourras plus piloter le poêle tant que tu ne l'auras pas ressaisi.</div>
       <div class="two">
         <button class="save" id="btnForgetNo" type="button">Annuler</button>
         <button class="save danger-plein" id="btnForgetYes" type="button">Oui, oublier</button>
@@ -797,19 +859,16 @@
 
   <div class="sub err" id="dlgErr"></div>
   <button class="save dirty" id="btnDlgSave" type="button">Enregistrer</button>
-  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 12/12 · 23h29</div>
+  <div class="sub" style="text-align:center;margin-top:10px;font-size:12px">Version de l'appli : 21/12 · refonte</div>
 </dialog>
 
 <div class="toast" id="toast"></div>
-<nav class="nav" id="nav" hidden>
-  <button class="nb-poele sel" data-nav="poele" aria-label="Poêle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3-1-3 0-6 1-8z"/></svg><span>Poêle</span></button>
-  <button class="nb-gran" data-nav="granules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 12l8 4 8-4"/><path d="M4 16l8 4 8-4"/></svg><span>Granulés</span></button>
-  <div class="sous">
-    <button data-nav="tableau"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg><span>Tableau</span></button>
-    <button data-nav="historique"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 8v4l3 2"/></svg><span>Historique</span></button>
-    <button data-nav="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11"/><path d="M12 20V5"/><path d="M19 20v-6"/></svg><span>Stats</span></button>
-    <button data-nav="entretiens"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v6l3 3v6a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3v-6l3-3z"/><path d="M6 15h12"/></svg><span>Entretiens</span></button>
-  </div>
+<nav class="nav" id="nav" hidden aria-label="Navigation">
+  <button data-nav="poele" class="sel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3-1-3 0-6 1-8z"/></svg><span>Poêle</span></button>
+  <button data-nav="tableau"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg><span>Tableau</span></button>
+  <button data-nav="historique"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 8v4l3 2"/></svg><span>Historique</span></button>
+  <button data-nav="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V11"/><path d="M12 20V5"/><path d="M19 20v-6"/></svg><span>Stats</span></button>
+  <button data-nav="entretiens"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6v6l3 3v6a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3v-6l3-3z"/><path d="M6 15h12"/></svg><span>Entretiens</span></button>
 </nav>
 <dialog id="gSheet"></dialog>
 <dialog id="picker" class="picker"></dialog>
@@ -832,6 +891,21 @@
     <p class="hint" id="progErr" style="color:var(--bad);min-height:1em"></p>
     <button class="save dirty" type="submit" id="progOk">Enregistrer le programme</button>
     <div class="two"><button class="save" type="button" data-fermer-prog>Annuler</button><button class="save danger" type="button" id="progSuppr" style="margin-top:0">Supprimer</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgAbs" aria-labelledby="absTitre">
+  <form method="dialog" id="formAbs">
+    <div class="dhead"><h2 id="absTitre"><span aria-hidden="true">🧳</span> Partir en absence</h2><button class="icon-btn" type="button" data-fermer-abs aria-label="Fermer">✕</button></div>
+    <p class="hint" style="margin-top:4px">Pendant l'absence, les programmes sont mis en pause. Le poêle ne s'allume que pour protéger la maison du gel.</p>
+    <label class="f">Jusqu'au (inclus)<input type="date" id="absFin"></label>
+    <div class="f" style="margin-top:12px">Garder au moins
+      <div class="stepper"><button type="button" data-t="hg" data-d="-0.5" aria-label="Moins">−</button><output id="vhg">12</output><button type="button" data-t="hg" data-d="0.5" aria-label="Plus">+</button></div>
+      <p class="note" id="absNote"></p>
+    </div>
+    <p class="hint" id="absErr" style="color:var(--bad);min-height:1em"></p>
+    <button class="main b-on" type="submit" id="absOk" style="width:100%">Activer l'absence</button>
+    <div class="abs-pied"><button class="save" type="button" data-fermer-abs>Annuler</button><button class="save danger" type="button" id="absStop" hidden>Arrêter l'absence</button></div>
   </form>
 </dialog>
 
@@ -887,10 +961,21 @@ async function gh(path, opts = {}) {
 
 /* ---------- Toast & bannière ---------- */
 let toastT;
-function toast(msg) {
-  const t = $("toast"); t.textContent = msg; t.classList.add("show");
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 3200);
+/** Message bref en bas de l'écran ; avec annuler, un bouton « Annuler » reste 5 secondes */
+function toast(msg, annuler) {
+  const t = $("toast");
+  t.textContent = msg;
+  if (annuler) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "toast-annuler"; b.textContent = "Annuler";
+    b.addEventListener("click", () => { t.classList.remove("show"); clearTimeout(toastT); annuler(); }, { once: true });
+    t.appendChild(b);
+  }
+  t.classList.toggle("avec-action", !!annuler);
+  t.classList.add("show");
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), annuler ? 5000 : 3200);
 }
+window.toast = toast;
 let enCours = false;   // une seule commande à la fois, quel que soit le bloc
 function banner(msg, zone = "banner") {
   enCours = !!msg;
@@ -929,6 +1014,7 @@ function majBoutons() {
   $("btnOn").disabled = occupe || eteint === false || enAlarme;
   $("btnOff").disabled = occupe || eteint === true || enAlarme || enExtinction;
   $("btnRefresh").disabled = occupe;
+  $("btnRefresh").classList.toggle("tourne", occupe);
   if (typeof dessinerPoele === "function" && poele) dessinerPoele();
 }
 
@@ -956,11 +1042,9 @@ function afficher(e) {
   $("alerte").classList.toggle("show", !!alarme);
   $("alerte").innerHTML = alarme ? `<b>⚠️ ${esc(alarme.texte)}</b><br>Le poêle doit être réarmé directement sur l'appareil. Une fois réarmé, tu pourras le rallumer depuis l'appli.` : "";
   $("temp").innerHTML = `${fmt(e.temperature)}<sup>°C</sup>`;
-  $("consigne").textContent = `${fmt(e.consigne)} °C`;
-  $("maj").textContent = `Relevé ${depuis(e.horodatage)}`;
-  $("sourceTemp").textContent = e.thermometre ? `${e.thermometre} : ${fmt(e.temperature)} °C`
-    : e.thermometre_absent ? `⚠️ ${e.thermometre_absent} sans nouvelles : sonde du poêle utilisée` : "";
-  $("derniere").textContent = e.action && !/^(Consigne|Puissance|Ventilation)/.test(e.action) ? `Dernière action : ${e.action}` : "";
+  $("maj").textContent = `${e.thermometre ? `${e.thermometre} · relevé` : "Relevé"} ${depuis(e.horodatage)}`;
+  $("sourceTemp").textContent = !e.thermometre && e.thermometre_absent ? `⚠️ ${e.thermometre_absent} sans nouvelles : sonde du poêle utilisée` : "";
+  majCible();
   majBoutons();
   rendrePoele(e);
   if (e.nom) { window.nomPoele = `Poêle · ${e.nom}`; if (vue === "poele") $("nom").textContent = window.nomPoele; document.title = `Poêle · ${e.nom}`; }
@@ -1213,48 +1297,71 @@ $("btnApplyPoele").addEventListener("click", () => {
   commande("regler", "Envoi des réglages au poêle", JSON.stringify({ texte: txt.join(" · "), valeurs }), "bannerPoele");
 });
 
-/* ---------- Mode auto & réglages ---------- */
+/* ---------- Mode absence : fenêtre à part (date de retour + hors-gel), enregistrée en une fois ---------- */
 const vals = { hg: 12 };
 let initial = {};
-function majSteppers() { $("vhg").textContent = fmt(vals.hg ?? 12); verifierModif(); }
-/* Réglages enregistrés avec le bouton : mode absence et hors-gel (les programmes s'enregistrent tout seuls) */
-function courant() {
-  const abs = $("absOn").checked;
-  return { ABSENCE_FIN: abs && $("absFin").value ? $("absFin").value : "-", HORS_GEL: String(vals.hg ?? 12) };
-}
-function majOptionsAuto() {
-  $("absChamps").hidden = $("absHint").hidden = !$("absOn").checked;
-  verifierModif();
-}
-$("absOn").addEventListener("change", () => {
-  if ($("absOn").checked && !$("absFin").value) {
-    const d = new Date(); d.setDate(d.getDate() + 7);
-    $("absFin").value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  }
-  majOptionsAuto();
-});
+const isoLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const heureOk = h => /^\d\d:\d\d$/.test(h || "");
+function majSteppers() {
+  $("vhg").textContent = `${fmt(vals.hg)} °C`;
+  $("absNote").textContent = `S'allume sous ${fmt(vals.hg)} °C, s'éteint à ${fmt(vals.hg + 2)} °C.`;
+}
 function appliquerOptionsAuto(r) {
-  const abs = /^\d{4}-\d\d-\d\d$/.test(r.ABSENCE_FIN || "") && r.ABSENCE_FIN >= new Date().toISOString().slice(0, 10);
-  $("absOn").checked = abs; $("absFin").value = abs ? r.ABSENCE_FIN : "";
   vals.hg = parseFloat(String(r.HORS_GEL || "12").replace(",", ".")) || 12;
-  majOptionsAuto();
+  majAbsence();
 }
-function verifierModif() {
-  const c = courant();
-  const modif = Object.keys(c).some(k => c[k] !== initial[k]);
-  $("btnSave").classList.toggle("dirty", modif);
-  $("btnSave").disabled = !modif;
-  $("actionsAuto").classList.toggle("avec-annuler", modif);
+function majAbsence() {
+  const abs = absenceEnCours();
+  const lib = v => new Date(v + "T12:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "long" });
+  $("absEtat").textContent = abs ? `Jusqu'au ${lib(initial.ABSENCE_FIN)} · hors-gel ${fmt(vals.hg)} °C` : "Désactivé";
+  $("btnAbsence").textContent = abs ? "Modifier l'absence" : "Partir en absence…";
+  majCible();
 }
+function ouvrirAbsence() {
+  const abs = absenceEnCours();
+  vals.hg = parseFloat(String(initial.HORS_GEL || "12").replace(",", ".")) || 12;
+  if (abs) $("absFin").value = initial.ABSENCE_FIN;
+  else { const d = new Date(); d.setDate(d.getDate() + 7); $("absFin").value = isoLocal(d); }
+  $("absTitre").lastChild.textContent = abs ? " Modifier l'absence" : " Partir en absence";
+  $("absOk").textContent = abs ? "Enregistrer" : "Activer l'absence";
+  $("absStop").hidden = !abs; $("absErr").textContent = "";
+  majSteppers();
+  $("dlgAbs").showModal(); document.documentElement.classList.add("bloque");
+}
+$("btnAbsence").addEventListener("click", ouvrirAbsence);
+$("dlgAbs").addEventListener("close", () => { if (!document.querySelector("dialog[open]")) document.documentElement.classList.remove("bloque"); });
+document.querySelectorAll("[data-fermer-abs]").forEach(b => b.addEventListener("click", () => $("dlgAbs").close()));
 document.querySelectorAll(".stepper button[data-d]").forEach(b => b.addEventListener("click", ev => {
   ev.preventDefault();
-  const t = b.dataset.t; vals[t] = Math.round(((vals[t] ?? 12) + parseFloat(b.dataset.d)) * 2) / 2;
-  if (t === "hg") vals.hg = Math.min(18, Math.max(5, vals.hg));
+  vals.hg = Math.min(18, Math.max(5, Math.round((vals.hg + parseFloat(b.dataset.d)) * 2) / 2));
   majSteppers();
 }));
-$("absFin").addEventListener("input", verifierModif);
-$("btnCancelAuto").addEventListener("click", () => { appliquerOptionsAuto(initial); majSteppers(); });
+$("formAbs").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const fin = $("absFin").value;
+  if (!/^\d{4}-\d\d-\d\d$/.test(fin) || fin < isoLocal(new Date())) { $("absErr").textContent = "Choisis une date de retour à partir d'aujourd'hui."; return; }
+  enregistrerAbsence({ ABSENCE_FIN: fin, HORS_GEL: String(vals.hg) });
+});
+$("absStop").addEventListener("click", () => enregistrerAbsence({ ABSENCE_FIN: "-", HORS_GEL: String(initial.HORS_GEL || "12") }));
+async function enregistrerAbsence(c) {
+  $("absOk").disabled = $("absStop").disabled = true; $("absErr").textContent = "";
+  try {
+    const lib = v => v === "-" ? "aucune" : new Date(v + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+    const changes = [];
+    for (const [k, v] of Object.entries(c)) {
+      if (v === initial[k]) continue;
+      await ecrireVariable(k, v);
+      if (k === "ABSENCE_FIN") changes.push(v === "-" ? "Mode absence désactivé" : `Mode absence jusqu'au ${lib(v)}`);
+      else changes.push(`Hors-gel ${fmt(initial[k])} → ${fmt(v)} °C`);
+    }
+    Object.assign(initial, c);
+    $("dlgAbs").close(); majAbsence(); afficherAuto($("auto").checked);
+    toast(c.ABSENCE_FIN === "-" ? "✓ Absence arrêtée : les programmes reprennent" : "✓ Mode absence enregistré");
+    if (changes.length) annoncer(`Mode automatique : ${changes.join(" · ")}`);
+    if (changes.length) lancer("reglages", changes.join(" · ")).then(() => setTimeout(chargerHisto, 40000)).catch(() => {});
+  } catch (err) { $("absErr").textContent = err.message; }
+  finally { $("absOk").disabled = $("absStop").disabled = false; }
+}
 
 /* ---------- Thermomètre de la maison (envoyé par le Raspberry Pi « Ma Maison ») ---------- */
 async function chargerThermos() {
@@ -1290,27 +1397,8 @@ async function chargerReglages() {
   progs = lireProgrammes(lus);
   appliquerOptionsAuto(lus);
   // une absence terminée compte comme « pas d'absence » (évite un faux « modifié »)
-  if (!$("absOn").checked) initial.ABSENCE_FIN = "-";
-  majSteppers(); dessinerProgs(); afficherAuto($("auto").checked);
-}
-
-async function enregistrerReglages() {
-  const c = courant();
-  $("btnSave").disabled = true;
-  try {
-    const lib = v => v === "-" ? "aucune" : new Date(v + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
-    const changes = [];
-    for (const [k, v] of Object.entries(c)) {
-      if (v === initial[k]) continue;
-      await ecrireVariable(k, v);
-      if (k === "ABSENCE_FIN") changes.push(v === "-" ? "Mode absence désactivé" : `Mode absence jusqu'au ${lib(v)}`);
-      else changes.push(`Hors-gel ${fmt(initial[k])} → ${fmt(v)} °C`);
-    }
-    Object.assign(initial, c); verifierModif(); toast("✓ Réglages enregistrés");
-    if (changes.length) annoncer(`Mode automatique : ${changes.join(" · ")}`);
-    if (changes.length) lancer("reglages", changes.join(" · ")).then(() => setTimeout(chargerHisto, 40000)).catch(() => {});
-  } catch (err) { toast(err.message); }
-  verifierModif();
+  if (!absenceEnCours()) initial.ABSENCE_FIN = "-";
+  majAbsence(); dessinerProgs(); afficherAuto($("auto").checked);
 }
 
 /* ---------- Programmes du mode automatique ----------
@@ -1367,9 +1455,9 @@ function dessinerProgs() {
   $("listeProgs").classList.toggle("eteints", !$("auto").checked);
   $("listeProgs").innerHTML = progs.length ? progs.map(p => `<div class="prog ${p.actif === false ? "off" : ""} ${enc && enc.id === p.id ? "encours" : ""}" data-prog="${esc(p.id)}">
       <div class="prog-txt"><b>${esc(p.nom)}${enc && enc.id === p.id ? '<span class="prog-badge">EN COURS</span>' : ""}</b>
-        <div class="prog-jours">${JOURS_L.map((l, k) => `<i class="${p.jours.includes(k + 1) ? "on" : ""}">${l}</i>`).join("")}</div>
-        <small>${horairesLib(p)}<br>🔥 sous ${fmt(p.min)}&nbsp;°C · ❄️ au-delà de ${fmt(p.max)}&nbsp;°C${Number(p.coupureRes) > 0 ? ` · 🪣&nbsp;sous&nbsp;${p.coupureRes}&nbsp;%` : ""}</small></div>
-      <label class="switch" data-stop><input type="checkbox" data-actif="${esc(p.id)}" ${p.actif === false ? "" : "checked"}><span class="slider"></span></label>
+        <small>${joursLib(p.jours)} · ${horairesLib(p)}</small>
+        <small class="prog-seuils">${p.actif === false ? "Désactivé" : `Allume sous ${fmt(p.min)}&nbsp;°C · coupe au-dessus de ${fmt(p.max)}&nbsp;°C${Number(p.coupureRes) > 0 ? ` · réservoir sous ${p.coupureRes}&nbsp;%` : ""}`}</small></div>
+      <label class="switch" data-stop><input type="checkbox" data-actif="${esc(p.id)}" ${p.actif === false ? "" : "checked"} aria-label="Programme ${esc(p.nom)}"><span class="slider"></span></label>
     </div>`).join("") : `<p class="hint">Aucun programme : le poêle ne s'allumera pas tout seul. Crée-en un avec « Nouveau ».</p>`;
 }
 /** Deux programmes actifs ne doivent pas se chevaucher (nuits comprises) */
@@ -1495,22 +1583,44 @@ function afficherAuto(actif) {
   }
   $("autoTxt").textContent = t;
   if (typeof dessinerProgs === "function") dessinerProgs();
+  majCible();
+}
+/** Bloc d'état : la cible qui compte (plage du programme, hors-gel ou consigne) et ce que le mode auto va faire */
+function majCible() {
+  const e = dernierEtat;
+  if (!e || typeof progs === "undefined") return;
+  const auto = $("auto").checked, abs = auto && absenceEnCours();
+  const enc = auto && !abs ? progEnCours() : null, suiv = auto && !abs && !enc ? prochainProg() : null;
+  const p = enc || (suiv && suiv.p);
+  if (abs) { $("cibleLib").textContent = "Hors-gel"; $("consigne").textContent = `${fmt(vals.hg)} °C min.`; }
+  else if (p) { $("cibleLib").textContent = "Plage visée"; $("consigne").textContent = `${fmt(p.min)} → ${fmt(p.max)} °C`; }
+  else { $("cibleLib").textContent = "Consigne"; $("consigne").textContent = `${fmt(e.consigne)} °C`; }
+  const lib = v => new Date(v + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+  const marche = e.eteint === false;
+  const ligne = !auto ? ["⏸️", "Mode automatique désactivé", "Le poêle ne s'allume plus tout seul"]
+    : abs ? ["🧳", `Mode absence jusqu'au ${lib(initial.ABSENCE_FIN)}`, `Hors-gel : s'allume sous ${fmt(vals.hg)} °C`]
+    : enc ? ["⏱️", `Programme ${enc.nom} jusqu'à ${hLib(enc.fin)}`, marche ? `Coupe au-dessus de ${fmt(enc.max)} °C` : `S'allume si le salon passe sous ${fmt(enc.min)} °C`]
+    : suiv ? ["📅", `Prochain programme ${suiv.quand}`, `${suiv.p.nom} · s'allume sous ${fmt(suiv.p.min)} °C`]
+    : null;
+  $("heroProg").hidden = !ligne;
+  if (ligne) { $("heroProgIc").textContent = ligne[0]; $("heroProgTitre").textContent = ligne[1]; $("heroProgSous").textContent = ligne[2]; }
 }
 async function chargerAuto() {
   let v = "on";
   try { v = (await gh(`/actions/variables/AUTO`)).value; } catch (e) { if (!e.notFound) throw e; }
   afficherAuto(v.toLowerCase() !== "off");
 }
-$("auto").addEventListener("change", async () => {
-  const on = $("auto").checked;
+async function changerAuto(on, annulation = false) {
+  const lib = on ? "Mode automatique activé" : "Mode automatique désactivé";
+  afficherAuto(on);
   try {
     await ecrireVariable("AUTO", on ? "on" : "off");
-    afficherAuto(on);
-    toast(on ? "Mode automatique activé" : "Mode automatique désactivé");
-    annoncer(on ? "Mode automatique activé" : "Mode automatique désactivé");
-    lancer("reglages", on ? "Mode automatique activé" : "Mode automatique désactivé").then(() => setTimeout(chargerHisto, 40000)).catch(() => {});
+    toast(`✓ ${lib}`, annulation ? null : () => changerAuto(!on, true));
+    annoncer(lib);
+    lancer("reglages", lib).then(() => setTimeout(chargerHisto, 40000)).catch(() => {});
   } catch (err) { afficherAuto(!on); toast(err.message); }
-});
+}
+$("auto").addEventListener("change", () => changerAuto($("auto").checked));
 
 /* ---------- Historique ---------- */
 // Filtres de l'historique des événements
@@ -1533,6 +1643,37 @@ function quand(iso) {
   if (d.toDateString() === hier.toDateString()) return `Hier ${h}`;
   return `${d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })} ${h}`;
 }
+/** Jour (1 = lundi) et heure « HH:MM » à Paris pour une date donnée */
+function parisJH(d) {
+  const f = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d);
+  const v = t => (f.find(x => x.type === t) || {}).value || "";
+  return { j: ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].findIndex(x => v("weekday").toLowerCase().startsWith(x)) + 1, h: `${v("hour")}:${v("minute")}` };
+}
+/** Programme (actuel) qui couvrait ce moment, pour nommer l'auteur d'un allumage ou d'une extinction automatique */
+function progA(isoDate) {
+  try { const { j, h } = parisJH(new Date(isoDate)); return progs.find(p => couvre(p, j, h)) || null; } catch { return null; }
+}
+/** Ligne d'historique en mots : qui a agi et pourquoi */
+function libEvenement(e) {
+  const t = e.texte || "", par = e.qui ? `par ${e.qui}` : "";
+  const salon = e.temperature !== undefined && e.temperature !== null ? `salon à ${fmt(e.temperature)} °C` : "";
+  const origine = e.mode === "auto" ? "Automatique" : e.mode === "minuterie" ? "Minuterie" : e.mode === "detecte" ? "Détecté par la surveillance" : par || "Manuel";
+  let m;
+  if ((m = t.match(/^Extinction automatique \(fin du programme « (.+) » à (.+)\)$/))) return { titre: `Éteint : fin du programme ${m[1]}`, sous: [`à ${m[2]}`, salon] };
+  if ((m = t.match(/^Extinction automatique \(fin de plage (.+)\)$/))) return { titre: "Éteint : fin de la plage horaire", sous: [`à ${m[1].replace(":", "h")}`, salon] };
+  if ((m = t.match(/^Allumage automatique \(([\d,.]+) °C < ([\d,.]+) °C\)$/))) {
+    const p = progA(e.horodatage);
+    return { titre: p ? `Allumé par le programme ${p.nom}` : "Allumé automatiquement", sous: [`salon à ${m[1]} °C, sous ${m[2]} °C`] };
+  }
+  if ((m = t.match(/^Extinction automatique \(([\d,.]+) °C > ([\d,.]+) °C\)$/))) {
+    const p = progA(e.horodatage);
+    return { titre: "Éteint : il fait assez chaud", sous: [`salon à ${m[1]} °C, au-dessus de ${m[2]} °C`, p ? `programme ${p.nom}` : ""] };
+  }
+  if ((m = t.match(/^(Allumage|Extinction) en mode absence \((.+)\)$/))) return { titre: m[1] === "Allumage" ? "Allumé pour le hors-gel" : "Éteint : hors-gel atteint", sous: [m[2]] };
+  if (t === "Allumage manuel") return { titre: `Allumé ${par || "à la main"}`, sous: [salon] };
+  if (t === "Extinction manuelle") return { titre: `Éteint ${par || "à la main"}`, sous: [salon] };
+  return { titre: t, sous: [origine, salon] };
+}
 async function chargerEvenements() {
   const lignes = [];
   try {
@@ -1546,9 +1687,8 @@ async function chargerEvenements() {
     histo = JSON.parse(await gh(`/contents/historique.json?ref=etat&t=${Date.now()}`, { raw: true }));
   } catch (err) { if (!err.notFound) { $("runs").innerHTML = `<li class="rd err">${esc(err.message)}</li>`; return; } histo = []; }
   for (const e of histoFiltre().slice(0, histoMax)) {
-    const sous = [e.mode === "auto" ? "Automatique" : e.mode === "minuterie" ? "Minuterie" : e.mode === "detecte" ? "Détecté par la surveillance" : e.qui ? `par ${e.qui}` : "Manuel"];
-    if (e.temperature !== undefined && e.temperature !== null) sous.push(`${fmt(e.temperature)} °C`);
-    lignes.push(`<li><span class="ri">${ICONES[e.type] || "•"}</span><span class="rt">${esc(e.texte)}<small>${esc(sous.join(" · "))}</small></span><span class="rd">${quand(e.horodatage)}</span></li>`);
+    const { titre, sous } = libEvenement(e);
+    lignes.push(`<li><span class="ri" aria-hidden="true">${ICONES[e.type] || "•"}</span><span class="rt">${esc(titre)}<small>${esc(sous.filter(Boolean).join(" · "))}</small></span><span class="rd">${quand(e.horodatage)}</span></li>`);
   }
   $("runs").innerHTML = lignes.join("") || `<li class="rd">${filtreHisto === "tous" ? "Aucun événement pour l'instant" : "Aucun événement de ce type"}</li>`;
   $("btnMore").hidden = histoFiltre().length <= histoMax;
@@ -1639,6 +1779,10 @@ $("dlg").addEventListener("click", ev => {
   if (!dedans) $("dlg").close();
 });
 $("btnSettings").addEventListener("click", ouvrirReglages);
+$("btnReglGran").addEventListener("click", () => {
+  if (!window.granules || !granules.estCharge()) return toast("Granulés en cours de chargement…");
+  $("dlg").close(); granules.feuilleReglages();
+});
 $("btnWelcome").addEventListener("click", ouvrirReglages);
 $("btnDlgSave").addEventListener("click", async () => {
   cfg = { repo: $("repo").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, ""), token: $("token").value.trim(), qui: $("qui").value.trim(), relais: $("relais").value.trim().replace(/\/+$/, "") };
@@ -1947,7 +2091,6 @@ $("btnOn").addEventListener("click", () => {
 });
 $("btnOff").addEventListener("click", () => commande("off", "Extinction en cours"));
 $("btnRefresh").addEventListener("click", () => commande("status", "Relevé en cours"));
-$("btnSave").addEventListener("click", enregistrerReglages);
 
 async function demarrer() {
   const ok = !!cfg.token;
@@ -1957,7 +2100,7 @@ async function demarrer() {
   if (ok) setTimeout(resynchroniserNotifs, 3000);
   if (!ok) return;
   try {
-    await Promise.all([chargerEtat(), chargerAuto(), chargerReglages(), chargerHisto(), chargerThermos()]);
+    await Promise.all([chargerEtat(), chargerAuto(), chargerReglages().then(() => chargerEvenements()), chargerHisto(), chargerThermos()]);
     lireDirect();
     majNotif();
   } catch (err) { toast(err.message); }
@@ -1985,12 +2128,12 @@ function montrerVue(v) {
   vue = g ? "granules" : "poele"; store.set("poele.vue", g ? v : "poele");
   if (v === "granules") return montrerVue("tableau");   // le bouton Granulés ouvre toujours le tableau de bord
   if (g) store.set("g.derniere", v);
-  document.querySelectorAll("[data-nav]").forEach(b => b.classList.toggle("sel", b.dataset.nav === v));
-  $("nav").classList.toggle("ouvert", g);
+  document.querySelectorAll("[data-nav]").forEach(b => { b.classList.toggle("sel", b.dataset.nav === v); if (b.dataset.nav === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   const ok = !!cfg.token;
   $("app").hidden = !ok || g;
   $("vueGranules").hidden = !ok || !g;
   document.body.classList.toggle("vg", ok && g);
+  $("btnAjouter").hidden = !(ok && g);
   $("nom").textContent = g ? "Granulés" : (window.nomPoele || "Poêle");
   document.querySelector("header small").textContent = g ? "Stock, consommation et entretien" : "Pilotage à distance";
   if (g && ok && window.granules) {
@@ -2001,9 +2144,10 @@ function montrerVue(v) {
   window.scrollTo({ top: 0 });
 }
 document.querySelectorAll("[data-nav]").forEach(b => b.addEventListener("click", () => montrerVue(b.dataset.nav)));
+$("btnAjouter").addEventListener("click", () => window.granules && granules.feuilleAjout());
 demarrer();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
-<script src="granules.js?v=1212-23h29"></script>
+<script src="granules.js?v=2112-refonte"></script>
 </body>
 </html>
