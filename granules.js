@@ -9,7 +9,8 @@ const C_HEURES = "#d9a441";
 const C_SALON = "#e0631a", C_CUISINE = "#4a98e0", C_EUROS = "#8f7fd6", C_PASSE = "#5d6178", C_TEMP = "#2bb3a3";
 const C_SONDE = "rgba(255,190,140,.55)";   // sonde du poêle (quand le salon vient d'un thermomètre)
 const C_CONS = "#ff4d5e";
-const C_RES = "#7aa2ff";     // réservoir (bande sous le graphique Journée)   // consigne du poêle (trait rouge fin)
+const C_DEHORS = "#6fb7ff";  // dehors, sur le graphique Journée (le teal reste pour les autres)
+const C_RES = "#5fcf8a";     // réservoir (bande sous le graphique Journée)   // consigne du poêle (trait rouge fin)
 const COULEUR = { salon: C_SALON, cuisine: C_CUISINE };
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const MOIS_COURT = ["Janv", "Févr", "Mars", "Avr", "Mai", "Juin", "Juil", "Août", "Sept", "Oct", "Nov", "Déc"];
@@ -436,7 +437,16 @@ async function remplirReservoir() {
         catch (err) { toast(err.message); ev.target.disabled = false; ev.target.textContent = "🔥 Oui, 1 sac brûlé au salon"; }
       });
     });
-  } else toast(`✓ Réservoir rempli${e ? ` (${e.depuisSac}/${e.parSac} pour ce sac)` : ""}`);
+  } else toast(`✓ Réservoir rempli${e ? ` · ${e.depuisSac}/${e.parSac} pour ce sac` : ""}`, async () => {
+    // « Annuler » du message : on retire le remplissage que le relais vient d'enregistrer
+    try {
+      const j = await envoiRemplissage, r0 = j && j.reservoir && (j.reservoir.recharges || [])[0];
+      if (!r0) return;
+      const r = await relais("/reservoir", { action: "supprimer", le: r0.le });
+      reservoir = r.reservoir; rendre(); window.dispatchEvent(new Event("reservoir"));
+      toast("Remplissage annulé");
+    } catch (err) { toast(`⚠️ ${err.message}`); }
+  });
   const envoiRemplissage = relais("/reservoir", { qui: cfg.qui || "" });
   try {
     const j = await envoiRemplissage;
@@ -514,7 +524,7 @@ function journee(d, jour) {
   for (let v = vmin; v <= vmax; v += 5) svg += `<line x1="${g0}" x2="${W - d0}" y1="${y(v)}" y2="${y(v)}" class="ggrille"/><text x="${g0 - 4}" y="${y(v) + 3}" class="glab" text-anchor="end">${v}°</text>`;
   for (let hh = 0; hh <= 24; hh += 3) svg += `<text x="${x(debut + hh * 36e5)}" y="${H - 6}" class="glab">${hh}h</text>`;
   const trace = (pts, coul, epais) => pts.length > 1 ? `<path d="${pts.map(([t, v], i) => `${i && t - pts[i - 1][0] < 40 * 60000 ? "L" : i ? "M" : "M"}${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}" fill="none" stroke="${coul}" stroke-width="${epais}" stroke-linejoin="round" stroke-linecap="round"/>` : "";
-  const traceExt = pts => pts.length > 1 ? `<path d="${pts.map(([t, v], i) => `${i ? "L" : "M"}${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}" fill="none" stroke="${C_TEMP}" stroke-width="2.2" stroke-linejoin="round"/>` : "";
+  const traceExt = pts => pts.length > 1 ? `<path d="${pts.map(([t, v], i) => `${i ? "L" : "M"}${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}" fill="none" stroke="${C_DEHORS}" stroke-width="2.2" stroke-linejoin="round"/>` : "";
   // consigne : en escalier (elle change d'un coup), trait rouge très fin
   const traceCons = pts => pts.length ? `<path d="${pts.map(([t, v], i) => i && t - pts[i - 1][0] < 40 * 60000 ? `H${x(t).toFixed(1)} V${y(v).toFixed(1)}` : `M${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(" ")} H${x(Math.min(pts[pts.length - 1][0] + 5 * 60000, maintenant)).toFixed(1)}" fill="none" stroke="${C_CONS}" stroke-width=".9" opacity=".9"/>` : "";
   svg += traceCons(cons) + traceExt(ext) + trace(sonde, C_SONDE, 1.2) + trace(sal.map(s => [s[0], s[1]]), "#ff8a3a", 2.4);
@@ -523,7 +533,7 @@ function journee(d, jour) {
       <text x="${g0 - 4}" y="${yR(1) + 3}" class="glab" text-anchor="end">100%</text><text x="${g0 - 4}" y="${yR(0) + 3}" class="glab" text-anchor="end">0%</text>`;
     // segments continus (coupés là où le niveau est inconnu), aire + trait ; repères aux remplissages
     let seg = [];
-    const fermer = () => { if (seg.length > 1) svg += `<path d="M${x(seg[0][0]).toFixed(1)},${yR(0)} ${seg.map(([t, p]) => `L${x(t).toFixed(1)},${yR(p).toFixed(1)}`).join(" ")} L${x(seg[seg.length - 1][0]).toFixed(1)},${yR(0)} Z" fill="rgba(122,162,255,.18)"/>
+    const fermer = () => { if (seg.length > 1) svg += `<path d="M${x(seg[0][0]).toFixed(1)},${yR(0)} ${seg.map(([t, p]) => `L${x(t).toFixed(1)},${yR(p).toFixed(1)}`).join(" ")} L${x(seg[seg.length - 1][0]).toFixed(1)},${yR(0)} Z" fill="rgba(95,207,138,.16)"/>
       <path d="${seg.map(([t, p], i) => `${i ? "L" : "M"}${x(t).toFixed(1)},${yR(p).toFixed(1)}`).join(" ")}" fill="none" stroke="${C_RES}" stroke-width="1.6" stroke-linejoin="round"/>`; seg = []; };
     for (const pt of niv) { if (pt[1] === null) fermer(); else seg.push(pt); }
     fermer();
@@ -532,7 +542,7 @@ function journee(d, jour) {
   if (jour === aujourdhui()) svg += `<line x1="${x(maintenant)}" x2="${x(maintenant)}" y1="${haut}" y2="${H2 - (RH ? 4 : bas)}" stroke="rgba(255,255,255,.35)" stroke-dasharray="3 3"/>`;
   // curseur : barre verticale et points, déplacés au doigt
   svg += `<g class="gcurseur" style="display:none"><line y1="${haut}" y2="${RH ? H2 - 4 : H - bas}" stroke="#fff" stroke-width="1.2" opacity=".8"/>
-    <circle class="ce" r="4.5" fill="${C_TEMP}" stroke="#1b1f2e" stroke-width="2"/><circle class="cs" r="4.5" fill="#ff8a3a" stroke="#1b1f2e" stroke-width="2"/><circle class="cr" r="4" fill="${C_RES}" stroke="#1b1f2e" stroke-width="2"/></g>`;
+    <circle class="ce" r="4.5" fill="${C_DEHORS}" stroke="#1b1f2e" stroke-width="2"/><circle class="cs" r="4.5" fill="#ff8a3a" stroke="#1b1f2e" stroke-width="2"/><circle class="cr" r="4" fill="${C_RES}" stroke="#1b1f2e" stroke-width="2"/></g>`;
   svg += "</svg>";
   // détail des chauffes du jour
   const lignes = bandes.map(([a, b, c]) => {
@@ -550,7 +560,7 @@ function journee(d, jour) {
     <div class="gligne2" style="margin-bottom:6px"><button type="button" class="gbtn-ic" data-jour="${ajouterJours(jour, -1)}" ${avant ? "" : "disabled"}>‹</button>
       <button type="button" class="gjour-titre" data-choisirjour="${jour}">${jour === aujourdhui() ? "Aujourd'hui" : date(jour).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: jour.slice(0, 4) === aujourdhui().slice(0, 4) ? undefined : "numeric" })} 📅</button>
       <button type="button" class="gbtn-ic" data-jour="${ajouterJours(jour, 1)}" ${apres ? "" : "disabled"}>›</button></div>
-    ${legende([pastille(C_TEMP, `Dehors (${ville().nom})`), pastille("#ff8a3a", "Salon"), ...(sonde.length ? [pastille(C_SONDE, "Sonde du poêle")] : []), ...(cons.length ? [pastille(C_CONS, "Consigne")] : []), `<span><i style="background:rgba(240,147,43,.45);border-radius:2px"></i>Poêle en chauffe</span>`, ...(niv.length ? [pastille(C_RES, "Réservoir (estimé)")] : [])])}
+    ${legende([pastille(C_DEHORS, `Dehors (${ville().nom})`), pastille("#ff8a3a", "Salon"), ...(sonde.length ? [pastille(C_SONDE, "Sonde du poêle")] : []), ...(cons.length ? [pastille(C_CONS, "Consigne")] : []), `<span><i style="background:rgba(240,147,43,.45);border-radius:2px"></i>Poêle en chauffe</span>`, ...(niv.length ? [pastille(C_RES, "Réservoir (estimé)")] : [])])}
     ${svg}<div class="ginfo" id="info-jour">Touche ou fais glisser ton doigt sur la courbe pour lire une heure.</div>
     ${!sal.length ? `<div class="gpetit gcentre" style="margin-top:6px">Pas de relevé du salon ce jour-là (enregistrés toutes les 5 min depuis la mise à jour du relais).</div>` : ""}
     <div class="gtit" style="margin-top:14px">Chauffes de la journée</div>
@@ -580,7 +590,7 @@ function brancherCurseur(svg, D2, info) {
     let nr = null; for (const p of niv) if (p[0] <= t) nr = p[1]; else break;
     cr.style.display = nr === null ? "none" : ""; if (nr !== null) { cr.setAttribute("cx", xx); cr.setAttribute("cy", yR(nr)); }
     const hm = new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h");
-    info.innerHTML = `<b>${hm}</b> · <span style="color:${C_TEMP}">dehors ${e === null ? "--" : temp(Math.round(e * 10) / 10)}</span>${s ? ` · <span style="color:#ff8a3a">salon ${temp(s[1])}</span>` : ""}${s && s[5] !== null ? ` · <span style="color:${C_SONDE}">sonde ${temp(s[5])}</span>` : ""}${s && s[4] !== null ? ` · <span style="color:${C_CONS}">consigne ${temp(s[4])}</span>` : ""}${b ? ` · 🔥 en chauffe${s && s[3] ? ` (puissance ${s[3]})` : ""}` : " · poêle à l'arrêt"}${nr !== null ? ` · <span style="color:${C_RES}">réservoir ${Math.round(nr * 100)} %</span>` : ""}`;
+    info.innerHTML = `<b>${hm}</b> · <span style="color:${C_DEHORS}">dehors ${e === null ? "--" : temp(Math.round(e * 10) / 10)}</span>${s ? ` · <span style="color:#ff8a3a">salon ${temp(s[1])}</span>` : ""}${s && s[5] !== null ? ` · <span style="color:${C_SONDE}">sonde ${temp(s[5])}</span>` : ""}${s && s[4] !== null ? ` · <span style="color:${C_CONS}">consigne ${temp(s[4])}</span>` : ""}${b ? ` · 🔥 en chauffe${s && s[3] ? ` (puissance ${s[3]})` : ""}` : " · poêle à l'arrêt"}${nr !== null ? ` · <span style="color:${C_RES}">réservoir ${Math.round(nr * 100)} %</span>` : ""}`;
   };
   let actif = false;
   svg.addEventListener("pointerdown", e => { actif = true; placer(e.clientX); });
@@ -730,9 +740,7 @@ function rendre() {
   const h = `<div class="gfiltres">
     <div class="gchips">${[["tous", "Les deux"], ...D.poeles.map(p => [p.id, courtPoele(p.id)])].map(([id, l]) =>
       `<button data-gpoele="${id}" class="${etat.poele === id ? "sel" : ""}">${id !== "tous" ? `<i style="background:${COULEUR[id]}"></i>` : ""}${esc(l)}</button>`).join("")}</div>
-    <button class="gbtn-ic" id="gReglages" aria-label="Réglages des granulés">⚙︎</button>
-  </div>` + { tableau: vueTableau, historique: vueHistorique, stats: vueStats, entretiens: vueEntretiens }[etat.vue]()
-    + `<button class="gfab" id="gPlus" aria-label="Ajouter">＋</button>`;
+  </div>` + { tableau: vueTableau, historique: vueHistorique, stats: vueStats, entretiens: vueEntretiens }[etat.vue]();
   z.innerHTML = h;
 }
 
@@ -1000,7 +1008,7 @@ function vueStats() {
       : { lab: MOIS_COURT[m - 1], valeurs: { e: Math.round(ce) }, fantome: Math.round(cp),
           info: `<b>${MOIS_LONG[m - 1]}</b><br>${nomSaison(sel)} : ${euros(ce)} de granulés brûlés${ce && `${a}-${pad(m)}-01` <= aujourdhui() ? ` · soit ${euros(ce / (finMois <= aujourdhui() ? new Date(a, m, 0).getDate() : jours))} / jour` : ""}<br>${nomSaison(prec)} : ${euros(cp)}` };
   });
-  h += `<section class="gcarte gagrandir" data-bloc="mois">
+  h += `<section data-stat="mois" class="gcarte gagrandir" data-bloc="mois">
     <button class="gbtn-ic gplein" data-gagrandir="1" aria-label="Agrandir">⤢</button>
     <div class="gseg">${[["sacs", "🔥 Sacs brûlés"], ["euros", "€ Coût brûlé"]].map(([id, l]) => `<button data-gstatmois="${id}" class="${etat.statMois === id ? "sel" + (id === "euros" ? " bleu" : "") : ""}">${l}</button>`).join("")}</div>
     ${legende([pastille(C_PASSE, nomSaison(prec)), ...(sacs ? (cles.length > 1 ? cles.map(k => pastille(COULEUR[k], `${nomSaison(sel)} · ${courtPoele(k)}`)) : [pastille(COULEUR[cles[0]], nomSaison(sel))]) : [pastille(C_EUROS, nomSaison(sel))]),
@@ -1014,7 +1022,7 @@ function vueStats() {
   // 2. Saisons
   const toutes = []; for (let a = saisonCourante() - 5; a <= saisonCourante(); a++) toutes.push(a);
   const brules = etat.statSaison === "brules";
-  h += `<section class="gcarte" data-bloc="saisons"><div class="gseg">${[["brules", "🔥 Sacs brûlés"], ["achetes", "🛍️ Sacs achetés"]].map(([id, l]) => `<button data-gstatsaison="${id}" class="${etat.statSaison === id ? "sel" + (id === "achetes" ? " bleu" : "") : ""}">${l}</button>`).join("")}</div>
+  h += `<section data-stat="saisons" class="gcarte" data-bloc="saisons"><div class="gseg">${[["brules", "🔥 Sacs brûlés"], ["achetes", "🛍️ Sacs achetés"]].map(([id, l]) => `<button data-gstatsaison="${id}" class="${etat.statSaison === id ? "sel" + (id === "achetes" ? " bleu" : "") : ""}">${l}</button>`).join("")}</div>
     ${barres(toutes.map(a => {
       const l = brules ? D.brulages.filter(b => anneeSaison(b.date) === a && dePoele(b)) : D.achats.filter(x => anneeSaison(x.date) === a);
       return { lab: nomSaison(a), valeurs: brules ? valeursPoeles(l) : { e: somme(l) }, fort: a === sel,
@@ -1034,7 +1042,7 @@ function vueStats() {
   const tMoy = lignesHiver.filter(x => x.t !== null && !x.partiel).map(x => x.t);
   const ref = tMoy.length ? tMoy.reduce((x, y) => x + y, 0) / tMoy.length : null;
   const qualif = t => t === null || ref === null ? "" : t < ref - 1 ? "très froid" : t < ref - .3 ? "froid" : t > ref + 1 ? "très doux" : t > ref + .3 ? "doux" : "normal";
-  h += `<section class="gcarte"><div class="gtete">${ic("❄️", "bleu")}<div><b>Hivers froids ou doux ?</b><div class="gpetit">Température moyenne d'${MOIS_LONG[R().saisonDebut - 1].toLowerCase()} à ${MOIS_LONG[R().saisonFin - 1].toLowerCase()} à ${esc(ville().nom)}</div></div></div>
+  h += `<section data-stat="hivers" class="gcarte"><div class="gtete">${ic("❄️", "bleu")}<div><b>Hivers froids ou doux ?</b><div class="gpetit">Température moyenne d'${MOIS_LONG[R().saisonDebut - 1].toLowerCase()} à ${MOIS_LONG[R().saisonFin - 1].toLowerCase()} à ${esc(ville().nom)}</div></div></div>
     ${meteo ? `<div class="ghivers">${lignesHiver.map(x => `<div class="ghiver${x.a === sel ? " sel" : ""}"><span>${nomSaison(x.a)}${x.partiel ? "*" : ""}</span>
       <span class="gtherm"><i style="width:${x.t === null ? 0 : Math.max(4, Math.min(100, (x.t + 2) / 16 * 100))}%"></i></span>
       <span><b>${temp(x.t)}</b> <small>${qualif(x.t)}</small></span>
@@ -1063,7 +1071,7 @@ function vueStats() {
       + (c.mc !== null ? ` · ⏱️ ${duree(c.mc)} de chauffe${c.sacs && c.mc ? ` (${nb(c.mc / 60 / c.sacs)} h par sac)` : ""}` : "")
       + (c.l.length ? "<br>" + c.l.map(b => `${dateCourte(b.date)} · ${esc(courtPoele(b.poele))} · ${esc(b.marque)} : ${nb(b.sacs)}`).join("<br>") : "");
   }));
-  h += `<section class="gcarte" data-bloc="intensite"><div class="gtete">${ic(modeChauffe ? "⏱️" : "📊", modeChauffe ? "vert" : "orange")}<div><b>Intensité ${modeChauffe ? "de chauffe" : "de consommation"}</b><div class="gpetit">${modeChauffe ? "Heures de chauffe du salon, par semaine" : "Sacs brûlés, par semaine"}</div></div>
+  h += `<section data-stat="intensite" class="gcarte" data-bloc="intensite"><div class="gtete">${ic(modeChauffe ? "⏱️" : "📊", modeChauffe ? "vert" : "orange")}<div><b>Intensité ${modeChauffe ? "de chauffe" : "de consommation"}</b><div class="gpetit">${modeChauffe ? "Heures de chauffe du salon, par semaine" : "Sacs brûlés, par semaine"}</div></div>
     <div class="gechelle">Moins<i style="background:var(--gcase)"></i>${RAMPE.map(c => `<i style="background:${c}"></i>`).join("")}Plus</div></div>
     ${avecChauffe() ? `<div class="gseg petit" style="margin:12px 0 0">${[["sacs", "🔥 Sacs brûlés"], ["chauffe", "⏱️ Temps de chauffe"]].map(([id, l]) => `<button data-gheat="${id}" class="${(modeChauffe ? "chauffe" : "sacs") === id ? "sel" + (id === "chauffe" ? " vert" : "") : ""}">${l}</button>`).join("")}</div>` : ""}
     <div class="gheat" style="grid-template-columns:repeat(${mois.length},1fr)">
@@ -1077,7 +1085,7 @@ function vueStats() {
   // 5. Fin du stock
   if (sel === sc) {
     const stock = stockTotal(), conso = consoMoyenne(), jours = conso > 0 ? Math.floor(stock / conso) : null;
-    h += `<section class="gcarte"><div class="gtete">${ic("⏳", "orange")}<div><b>Prédiction de fin de stock</b><div class="gpetit">Projection de votre réserve de sacs</div></div></div>
+    h += `<section data-stat="stock" class="gcarte"><div class="gtete">${ic("⏳", "orange")}<div><b>Prédiction de fin de stock</b><div class="gpetit">Projection de votre réserve de sacs</div></div></div>
       <div class="gtuiles trois"><div class="gmini"><span>Stock actuel</span><b>${nb(stock)} sacs</b><small>${nb(stock * R().kgSac, 0)} kg</small></div>
       <div class="gmini accent"><span>Autonomie</span><b>${jours ?? "--"} jours</b><small>${jours !== null ? `Fin : ${dateLongue(ajouterJours(auj, jours))}` : ""}</small></div>
       <div class="gmini"><span>Conso moyenne</span><b>${nb(conso, 2)} sac/j</b><small>${nb(conso * R().kgSac)} kg/j</small></div></div>
@@ -1087,7 +1095,7 @@ function vueStats() {
   // 5 bis. Projection de la saison
   if (sel === sc) {
     const pj = projectionSaison();
-    if (pj) h += `<section class="gcarte"><div class="gtete">${ic("💶", "cyan")}<div><b>Projection de la saison</b><div class="gpetit">${pj.methode === "meteo" ? `Selon le froid de l'an dernier sur le reste de la saison` : pj.methode === "lineaire" ? "Au rythme actuel (météo indisponible)" : "Saison terminée"}</div></div></div>
+    if (pj) h += `<section data-stat="projection" class="gcarte"><div class="gtete">${ic("💶", "cyan")}<div><b>Projection de la saison</b><div class="gpetit">${pj.methode === "meteo" ? `Selon le froid de l'an dernier sur le reste de la saison` : pj.methode === "lineaire" ? "Au rythme actuel (météo indisponible)" : "Saison terminée"}</div></div></div>
       <div class="gtuiles trois"><div class="gmini"><span>Déjà brûlé</span><b>${euros(pj.depense)}</b><small>${sacsTxt(pj.sacs)}</small></div>
       <div class="gmini accent"><span>Fin de saison</span><b>≈ ${euros(Math.round(pj.totalEuros))}</b><small>≈ ${sacsTxt(Math.round(pj.totalSacs))}</small></div>
       <div class="gmini"><span>Reste</span><b>≈ ${euros(Math.max(0, Math.round(pj.totalEuros - pj.depense)))}</b><small>≈ ${sacsTxt(Math.max(0, Math.round(pj.totalSacs - pj.sacs)))}</small></div></div>
@@ -1102,7 +1110,7 @@ function vueStats() {
     const nbJours = Math.max(1, ecartJours(dj, auj2) + 1), total = ch.length + (chauffes.enCours ? 1 : 0);
     const dureeMoy = ch.length ? somme(ch, c => c.minutes) / ch.length : null;
     infos.allum = jours14.map(j => { const l = ch.filter(c => c.jour === j); return `<b>${JOURS[date(j).getDay()].replace(".", "")} ${dateLongue(j)}</b> : ${nbJour(j)} allumage${nbJour(j) > 1 ? "s" : ""}${l.length ? ` · ${duree(somme(l, c => c.minutes))} de chauffe` : ""}${meteo && meteo.jours[j] !== undefined ? ` · ${temp(meteo.jours[j])}` : ""}`; });
-    h += `<section class="gcarte"><div class="gtete">${ic("🔁", "ambre")}<div><b>Allumages du poêle salon</b><div class="gpetit">Chaque allumage consomme un surplus de granulés et use la bougie d'allumage</div></div></div>
+    h += `<section data-stat="allumages" class="gcarte"><div class="gtete">${ic("🔁", "ambre")}<div><b>Allumages du poêle salon</b><div class="gpetit">Chaque allumage consomme un surplus de granulés et use la bougie d'allumage</div></div></div>
       <div class="gtuiles trois"><div class="gmini"><span>Par jour</span><b>${nb(total / nbJours)}</b><small>en moyenne</small></div>
       <div class="gmini"><span>Durée moyenne</span><b>${dureeMoy !== null ? duree(Math.round(dureeMoy)) : "--"}</b><small>par chauffe</small></div>
       <div class="gmini"><span>Total</span><b>${total}</b><small>depuis le ${dateCourte(dj)}</small></div></div>
@@ -1118,7 +1126,7 @@ function vueStats() {
       const recents = cycles.filter(c => c.jour >= ajouterJours(auj2, -6)), anciens = cycles.filter(c => c.jour < ajouterJours(auj2, -6));
       const vR = moy(recents), vA = moy(anciens), vT = moy(cycles);
       const minPour = v => v ? Math.round(1.5 / v * 60) : null;
-      h += `<section class="gcarte"><div class="gtete">${ic("📈", "vert")}<div><b>Vitesse de chauffe du salon</b><div class="gpetit">Degrés gagnés par heure de chauffe (${cycles.length} chauffes)</div></div></div>
+      h += `<section data-stat="vitesse" class="gcarte"><div class="gtete">${ic("📈", "vert")}<div><b>Vitesse de chauffe du salon</b><div class="gpetit">Degrés gagnés par heure de chauffe (${cycles.length} chauffes)</div></div></div>
         <div class="gtuiles trois"><div class="gmini"><span>En moyenne</span><b>+${nb(vT)} °C/h</b><small>${minPour(vT)} min pour +1,5 °C</small></div>
         <div class="gmini"><span>7 derniers jours</span><b>${vR ? `+${nb(vR)} °C/h` : "--"}</b><small>${vR && vA ? (vR < vA * .85 ? "⚠️ plus lent" : vR > vA * 1.15 ? "plus rapide" : "stable") : ""}</small></div>
         <div class="gmini"><span>Avant</span><b>${vA ? `+${nb(vA)} °C/h` : "--"}</b><small></small></div></div>
@@ -1152,7 +1160,7 @@ function vueStats() {
         const parJour = t => Math.max(0, t - tExt) * k * parMin;                // € par jour pour tenir t °C
         const temps = []; for (let t = Math.min(16, refPrix); t <= Math.max(21, refPrix) + 1e-9; t += 0.5) temps.push(t);
         const choixExt = [[null, `Récent ${nb(j14.reduce((x, t) => x + t, 0) / Math.max(1, j14.length), 0)} °C`], [0, "0 °C"], [5, "5 °C"], [10, "10 °C"]];
-        h += `<section class="gcarte" data-bloc="prixtemp"><div class="gtete">${ic("💶", "ambre")}<div><b>Prix de la température</b><div class="gpetit">Ce que coûte le salon tenu à chaque température</div></div></div>
+        h += `<section data-stat="prixtemp" class="gcarte" data-bloc="prixtemp"><div class="gtete">${ic("💶", "ambre")}<div><b>Prix de la température</b><div class="gpetit">Ce que coûte le salon tenu à chaque température</div></div></div>
           <div class="gpetit" style="margin-bottom:6px">Température dehors :</div>
           <div class="gchips">${choixExt.map(([v, l]) => `<button data-gdehorsprix="${v === null ? "" : v}" class="${(etat.dehorsPrix ?? null) === v ? "sel bleu" : ""}">${l}</button>`).join("")}</div>
           <div class="gpetit" style="margin-top:10px">${etat.refPrix === null && maxProg !== null
@@ -1172,7 +1180,7 @@ function vueStats() {
     const ms = [...new Set(D.achats.map(a => a.marque))];
     const marquePrix = ms.includes(etat.marquePrix) ? etat.marquePrix : "tous";
     const ach = D.achats.filter(a => marquePrix === "tous" || a.marque === marquePrix);
-    h += `<section class="gcarte" data-bloc="prix"><div class="gtete">${ic("🏷️", "bleu")}<div><b>Prix moyen du sac par saison</b></div></div>
+    h += `<section data-stat="prix" class="gcarte" data-bloc="prix"><div class="gtete">${ic("🏷️", "bleu")}<div><b>Prix moyen du sac par saison</b></div></div>
       <div class="gchips gcentre">${["tous", ...ms].map(m => `<button data-gmarqueprix="${esc(m)}" class="${marquePrix === m ? "sel bleu" : ""}">${m === "tous" ? "Tous" : esc(m)}</button>`).join("")}</div>
       ${barres(toutes.map(a => { const p = moyennePrix(ach.filter(x => anneeSaison(x.date) === a)); return { lab: nomSaison(a), valeurs: { e: p ? Math.round(p * 100) / 100 : 0 }, fort: a === sel, info: p ? `<b>${nomSaison(a)}</b> : ${euros(p)} / sac` : "" }; }),
         { cle: "prix", cles: ["e"], couleurs: { e: "#6f7cf0" }, unite: "€", hauteur: 110 })}
@@ -1183,7 +1191,7 @@ function vueStats() {
   // 7. Marques
   const parMarque = {}; brS.forEach(b => parMarque[b.marque] = (parMarque[b.marque] || 0) + b.sacs);
   const totB = somme(brS) || 1, r = etat.poele !== "cuisine" ? rendementSalon() : null;
-  h += `<section class="gcarte"><div class="gtete">${ic("🥧", "vert")}<div><b>Répartition par marques</b><div class="gpetit">Sacs brûlés cette saison</div></div></div>
+  h += `<section data-stat="marques" class="gcarte"><div class="gtete">${ic("🥧", "vert")}<div><b>Répartition par marques</b><div class="gpetit">Sacs brûlés cette saison</div></div></div>
   ${Object.keys(parMarque).length ? Object.entries(parMarque).sort((a, b) => b[1] - a[1]).map(([m, n]) => {
     const rm = r && r.parMarque[m];
     return `<div class="gmarque"><div class="gligne2"><b>${esc(m)}</b><span>${sacsTxt(n)} · ${Math.round(n / totB * 100)} %</span></div>
@@ -1193,12 +1201,12 @@ function vueStats() {
 
   // 8. Dépenses entretien & accessoires
   const ent = D.entretiens.filter(e => dePoele(e));
-  h += `<section class="gcarte"><div class="gtete">${ic("🧩", "violet")}<div><b>Dépenses entretien & accessoires</b></div></div>
+  if (somme(ent, e => e.cout) > 0) h += `<section data-stat="depenses" class="gcarte"><div class="gtete">${ic("🧩", "violet")}<div><b>Dépenses entretien & accessoires</b></div></div>
     ${barres(toutes.map(a => { const l = ent.filter(e => anneeSaison(e.date) === a); return { lab: nomSaison(a), valeurs: { e: Math.round(somme(l, e => e.cout)) }, fort: a === sel, info: `<b>${nomSaison(a)}</b> : ${euros(somme(l, e => e.cout))} (${l.filter(e => e.cout).length} dépense${l.filter(e => e.cout).length > 1 ? "s" : ""})` }; }),
       { cle: "entretien", cles: ["e"], couleurs: { e: C_EUROS }, unite: "€", hauteur: 100 })}</section>`;
 
   // 9. Durée des saisons
-  h += `<section class="gcarte"><div class="gtete">${ic("📏", "orange")}<div><b>Durée des saisons de chauffe</b><div class="gpetit">Du premier au dernier sac déclaré</div></div></div>
+  h += `<section data-stat="durees" class="gcarte"><div class="gtete">${ic("📏", "orange")}<div><b>Durée des saisons de chauffe</b><div class="gpetit">Du premier au dernier sac déclaré</div></div></div>
     <div class="gdurees">${toutes.map(a => {
       const l = D.brulages.filter(b => anneeSaison(b.date) === a && dePoele(b));
       const deb = date(debutSaison(a)), total = ecartJours(debutSaison(a), finSaison(a)) + 1;
@@ -1207,7 +1215,90 @@ function vueStats() {
       return `<div class="gduree"><span class="glab2">${nomSaison(a)}</span><span class="gpiste"><i style="left:${x1}%;width:${Math.max(3, x2 - x1)}%"></i></span>
         <span class="gpetit">${dateCourte(l[0].date)} → ${dateCourte(l[l.length - 1].date)}</span></div>`;
     }).join("")}</div></section>`;
+  const kpi = { brules: somme(brS), cout: coutDe(brS, couts), courante: sel === sc };
+  if (sel === sc) {
+    const conso = consoMoyenne(), j = conso > 0 ? Math.floor(stockTotal() / conso) : null;
+    kpi.fin = j !== null ? ajouterJours(aujourdhui(), j) : null;
+    const pj = projectionSaison(); if (pj) kpi.projection = Math.round(pj.totalEuros);
+  } else kpi.achetes = somme(acS);
+  return arrangerStats(h, kpi);
+}
+
+/* ---------- Statistiques : ordre, blocs masqués et repliés (par téléphone) ---------- */
+const STATS = [["mois", "Mois par mois"], ["saisons", "Saison par saison"], ["hivers", "Hivers froids ou doux ?"], ["intensite", "Intensité de chauffe"],
+  ["stock", "Prédiction de fin de stock"], ["projection", "Projection de la saison"], ["allumages", "Allumages du poêle salon"], ["vitesse", "Vitesse de chauffe du salon"],
+  ["prixtemp", "Prix de la température"], ["prix", "Prix moyen du sac"], ["marques", "Répartition par marques"], ["depenses", "Dépenses entretien & accessoires"], ["durees", "Durée des saisons de chauffe"]];
+const TITRE_STAT = Object.fromEntries(STATS);
+const lireListe = k => { try { const v = JSON.parse(store.get(k) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
+const prefsStats = () => {
+  const ordre = lireListe("g.statsOrdre").filter(k => TITRE_STAT[k]);
+  STATS.forEach(([k]) => { if (!ordre.includes(k)) ordre.push(k); });
+  return { ordre, masques: new Set(lireListe("g.statsMasques")), replies: new Set(lireListe("g.statsReplies")) };
+};
+const ecrirePrefs = p => { store.set("g.statsOrdre", JSON.stringify(p.ordre)); store.set("g.statsMasques", JSON.stringify([...p.masques])); store.set("g.statsReplies", JSON.stringify([...p.replies])); };
+let statsPresents = [];
+function arrangerStats(html, kpi) {
+  const tpl = document.createElement("template"); tpl.innerHTML = html;
+  const blocs = {}; let tete = "";
+  [...tpl.content.childNodes].forEach(n => {
+    if (n.nodeType === 1 && n.dataset.stat) blocs[n.dataset.stat] = n;
+    else tete += n.nodeType === 1 ? n.outerHTML : n.textContent;
+  });
+  statsPresents = Object.keys(blocs);
+  const p = prefsStats();
+  const tuiles = [
+    `<div class="gmini"><span>Sacs brûlés</span><b>${nb(kpi.brules)}</b><small>${kpi.courante ? "cette saison" : "sur la saison"}</small></div>`,
+    `<div class="gmini"><span>Coût brûlé</span><b>${euros(kpi.cout)}</b><small>${kpi.projection ? `≈ ${euros(kpi.projection)} en fin de saison` : "granulés brûlés"}</small></div>`,
+    kpi.courante ? `<div class="gmini accent"><span>Stock vide</span><b>${kpi.fin ? dateLongue(kpi.fin) : "--"}</b><small>au rythme actuel</small></div>`
+      : `<div class="gmini"><span>Sacs achetés</span><b>${nb(kpi.achetes)}</b><small>sur la saison</small></div>`];
+  let h = `<div class="gstats-barre">${tete}<button class="gbtn-ic gmodifier" type="button" data-gstatsedit="1" aria-label="Modifier les statistiques">✎<span>Modifier</span></button></div>
+    <div class="gtuiles trois gkpi">${tuiles.join("")}</div>`;
+  let masques = 0;
+  for (const k of p.ordre) {
+    const b = blocs[k]; if (!b) continue;
+    if (p.masques.has(k)) { masques++; continue; }
+    b.classList.add("gstat");
+    if (p.replies.has(k)) {
+      h += `<section class="gcarte gstat replie" data-stat="${k}"><button class="gstat-ouvrir" type="button" data-gplier="${k}" aria-expanded="false"><b>${esc(TITRE_STAT[k])}</b><span aria-hidden="true">⌄</span></button></section>`;
+      continue;
+    }
+    b.insertAdjacentHTML("afterbegin", `<button class="gbtn-ic gplier" type="button" data-gplier="${k}" aria-expanded="true" aria-label="Replier « ${esc(TITRE_STAT[k])} »">⌃</button>`);
+    h += b.outerHTML;
+  }
+  if (masques) h += `<button class="gstats-masques" type="button" data-gstatsedit="1">${masques} bloc${masques > 1 ? "s" : ""} masqué${masques > 1 ? "s" : ""} · Modifier</button>`;
   return h;
+}
+function feuilleStats() {
+  const dessiner = d => {
+    const p = prefsStats(), vis = p.ordre.filter(k => statsPresents.includes(k) && !p.masques.has(k));
+    const mas = p.ordre.filter(k => statsPresents.includes(k) && p.masques.has(k)), vides = p.ordre.filter(k => !statsPresents.includes(k));
+    d.querySelector("#gStatsCorps").innerHTML = `<p class="gpetit">Tes choix restent sur ce téléphone.</p>
+      <div class="gstats-liste">${vis.map((k, i) => `<div class="gstats-ligne"><span>${esc(TITRE_STAT[k])}</span>
+        <button class="gbtn-ic" type="button" data-sh="${k}" aria-label="Monter « ${esc(TITRE_STAT[k])} »" ${i ? "" : "disabled"}>↑</button>
+        <button class="gbtn-ic" type="button" data-sb="${k}" aria-label="Descendre « ${esc(TITRE_STAT[k])} »" ${i < vis.length - 1 ? "" : "disabled"}>↓</button>
+        <button class="gbtn-ic" type="button" data-sm="${k}" aria-label="Masquer « ${esc(TITRE_STAT[k])} »">👁</button></div>`).join("")}</div>
+      ${mas.length ? `<div class="gtit">Masqués</div><div class="gstats-liste">${mas.map(k => `<div class="gstats-ligne masque"><span>${esc(TITRE_STAT[k])}</span><button class="gbtn gpetitbtn" type="button" data-sa="${k}">Afficher</button></div>`).join("")}</div>` : ""}
+      ${vides.length ? `<div class="gtit">Sans données pour l'instant</div><div class="gpetit">${vides.map(k => esc(TITRE_STAT[k])).join(" · ")}</div>` : ""}
+      <button class="gbtn gstats-reset" type="button" data-sr="1">Rétablir l'ordre d'origine</button>`;
+  };
+  ouvrirFeuille(`${tete("✎", "Modifier les statistiques")}<div id="gStatsCorps"></div>`, d => {
+    dessiner(d);
+    d.querySelector("#gStatsCorps").addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      const p = prefsStats(), ds = b.dataset;
+      const deplacer = (k, sens) => {
+        const vis = p.ordre.filter(x => statsPresents.includes(x) && !p.masques.has(x)), j = vis.indexOf(k) + sens;
+        if (j < 0 || j >= vis.length) return;
+        const a = p.ordre.indexOf(k), c = p.ordre.indexOf(vis[j]); [p.ordre[a], p.ordre[c]] = [p.ordre[c], p.ordre[a]];
+      };
+      if (ds.sh) deplacer(ds.sh, -1); else if (ds.sb) deplacer(ds.sb, 1);
+      else if (ds.sm) p.masques.add(ds.sm); else if (ds.sa) p.masques.delete(ds.sa);
+      else if (ds.sr) { p.ordre = STATS.map(([k]) => k); p.masques.clear(); p.replies.clear(); }
+      else return;
+      e.preventDefault(); ecrirePrefs(p); dessiner(d); rendre();
+      const k = ds.sh || ds.sb; if (k) d.querySelector(`[data-s${ds.sh ? "h" : "b"}="${k}"]`)?.focus();
+    });
+  });
 }
 /* ---------- Vue agrandie : la saison semaine par semaine ---------- */
 function semainesSaison(a) {          // lundis de la saison, du début au dernier jour
@@ -1550,10 +1641,11 @@ function feuilleAjout() {
     ${opt("regulier", "🧹", "Entretien régulier", "Brasier, cendres…", "orange")}
     ${opt("vitre", "✨", "Nettoyage vitre", "Vitre propre", "bleu")}
     ${opt("annuel", "🛠️", "Entretien annuel", "Ramonage, visite du professionnel", "vert")}
-    ${opt("annexe", "🧩", "Dépense annexe", "Brosse, joint, aspirateur…", "violet")}`, d => {
+    ${opt("annexe", "🧩", "Dépense annexe", "Brosse, joint, aspirateur…", "violet")}
+    ${opt("rdv", "📅", "Rendez-vous d'entretien annuel", "Planifier le ramonage", "vert")}`, d => {
     d.querySelectorAll("[data-g]").forEach(b => b.addEventListener("click", () => {
       const g = b.dataset.g;
-      if (g === "brulage") feuilleBrulage(); else if (g === "achat") feuilleAchat(); else feuilleEntretien(null, g);
+      if (g === "brulage") feuilleBrulage(); else if (g === "achat") feuilleAchat(); else if (g === "rdv") feuilleRdv(poeleEntretien()); else feuilleEntretien(null, g);
     }));
   });
 }
@@ -1677,6 +1769,8 @@ $("vueGranules").addEventListener("click", ev => {
   if (ds.grefprog !== undefined) { etat.refPrix = null; return rendreBloc("prixtemp"); }
   if (ds.gdehorsprix !== undefined) { etat.dehorsPrix = ds.gdehorsprix === "" ? null : Number(ds.gdehorsprix); return rendreBloc("prixtemp"); }
   if (ds.gdetail) return detail(ds.gdetail);
+  if (ds.gstatsedit) return feuilleStats();
+  if (ds.gplier) { const p = prefsStats(); p.replies.has(ds.gplier) ? p.replies.delete(ds.gplier) : p.replies.add(ds.gplier); ecrirePrefs(p); rendre(); return $("vueGranules").querySelector(`[data-gplier="${ds.gplier}"]`)?.focus(); }
   if (ds.gagrandir) return ouvrirGrand();
   if (ds.gremplir) return remplirReservoir();
   if (ds.gresmaj) return actualiserReservoir();
@@ -1730,7 +1824,7 @@ function vue(v) {
   const z = $("vueGranules");
   if (etat.sens) { z.classList.remove("gentre-gauche", "gentre-droite"); void z.offsetWidth; z.classList.add(`gentre-${etat.sens}`); etat.sens = null; }
 }
-window.granules = { charger, rendre, vue, vueActive: () => etat.vue, estCharge: () => !!D, htmlReservoir, remplirReservoir, actualiserReservoir, feuilleRemplissages, detailReservoir, ouvrirJournee };
+window.granules = { charger, rendre, vue, feuilleAjout, feuilleReglages, vueActive: () => etat.vue, estCharge: () => !!D, htmlReservoir, remplirReservoir, actualiserReservoir, feuilleRemplissages, detailReservoir, ouvrirJournee };
 document.addEventListener("visibilitychange", () => { if (!document.hidden && cfg.token && !$("vueGranules").hidden && !ecriture) charger(); });
 if (cfg.token) { if (!$("vueGranules").hidden) rendre(); charger(); }   // chargé dès le départ : la jauge du réservoir s'affiche aussi sur l'écran Poêle
 })();
