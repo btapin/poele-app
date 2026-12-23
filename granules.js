@@ -341,10 +341,10 @@ function prevoirVide(e) {
   }
   return { quand: null, tmin: Math.min(...temps), tmax: Math.max(...temps) };
 }
-function quandLib(ms) {
+function quandLib(ms) {       // jour nommé plutôt que « demain », ambigu passé minuit
   const d = new Date(Math.round(ms / 18e5) * 18e5), j = iso(d), auj = aujourdhui();
   const h = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":", "h").replace("h00", "h");
-  return j === auj ? `vers ${h}` : j === ajouterJours(auj, 1) ? `demain vers ${h}` : `${d.toLocaleDateString("fr-FR", { weekday: "long" })} vers ${h}`;
+  return j === auj ? `vers ${h}` : `${d.toLocaleDateString("fr-FR", { weekday: "long" })} vers ${h}`;
 }
 
 /** Jauge du réservoir (utilisée dans Granulés et sur l'écran Poêle) : version compacte, détail au toucher */
