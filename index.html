@@ -643,6 +643,12 @@
   #vueGranules, #gSheet { --gcarte: #211c17; --gtexte: #f4ede4; --gmuet: #a8998a; --gbord: #3a3229; --gcase: #2a241e; }
   #gSheet { background: #211c17 !important; border-color: #3a3229 !important; }
   dialog.picker.g, #gSheet .champ-sel { background: #211c17; border-color: #3a3229; color: #f4ede4; }
+  .greste { margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); font-size: 13.5px; }
+  .greste.g { background: #211c17; border-color: #3a3229; color: #f4ede4; }
+  .greste-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .greste-tete button { width: 32px; height: 32px; margin: -4px -6px -4px 0; border: 0; background: none; color: inherit; opacity: .7; font-size: 14px; padding: 0; }
+  .greste-choix { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 8px; }
+  .greste-choix button { min-height: 40px; padding: 0; border-radius: 10px; border: 1px solid rgba(111,211,168,.35); background: rgba(43,196,138,.12); color: inherit; font: inherit; font-size: 13px; font-weight: 600; }
   .gres.g { background: #211c17; border-color: #3a3229; color: #f4ede4; }
   .gcarte, .gcarte.orangee, .gstock, .gtuile { background: #211c17 !important; border-color: #3a3229 !important; box-shadow: none !important; }
   .gbtn-ic, .gic { background: #2a241e !important; border-color: #3a3229 !important; }
@@ -1998,6 +2004,7 @@ window.addEventListener("reservoir", majJaugeRes);
 $("jaugeRes").addEventListener("click", e => {
   if (e.target.closest("[data-gremplir]")) granules.remplirReservoir();
   if (e.target.closest("[data-gresmaj]")) granules.actualiserReservoir();
+  const reste = e.target.closest("[data-greste]"); if (reste) granules.noterReste(reste.dataset.greste);
   if (e.target.closest("[data-gresoubli]")) granules.feuilleRemplissages();
   if (e.target.closest("[data-gresdetail]")) granules.detailReservoir();
 });
@@ -2148,6 +2155,6 @@ $("btnAjouter").addEventListener("click", () => window.granules && granules.feui
 demarrer();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
-<script src="granules.js?v=2112-refonte"></script>
+<script src="granules.js?v=2412-reste"></script>
 </body>
 </html>
