@@ -647,6 +647,7 @@
   .greste.g { background: #211c17; border-color: #3a3229; color: #f4ede4; }
   .greste-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .greste-tete button { width: 32px; height: 32px; margin: -4px -6px -4px 0; border: 0; background: none; color: inherit; opacity: .7; font-size: 14px; padding: 0; }
+  .greste-juste { display: block; width: 100%; min-height: 42px; margin-top: 8px; padding: 0 10px; border: 0; border-radius: 10px; background: linear-gradient(135deg, #2bc48a, #1d9468); color: #fff; font: inherit; font-size: 14px; font-weight: 700; }
   .greste-choix { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 8px; }
   .greste-choix button { min-height: 40px; padding: 0; border-radius: 10px; border: 1px solid rgba(111,211,168,.35); background: rgba(43,196,138,.12); color: inherit; font: inherit; font-size: 13px; font-weight: 600; }
   .gres.g { background: #211c17; border-color: #3a3229; color: #f4ede4; }
@@ -2155,6 +2156,6 @@ $("btnAjouter").addEventListener("click", () => window.granules && granules.feui
 demarrer();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
-<script src="granules.js?v=2412-reste"></script>
+<script src="granules.js?v=2412-juste"></script>
 </body>
 </html>
