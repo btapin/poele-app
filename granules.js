@@ -254,6 +254,28 @@ function quandSac(b) {
   const finJour = /^\d{4}-\d\d-\d\d$/.test(b.date || "") ? new Date(`${b.date}T23:59:59`).toISOString() : "";
   return finJour && finJour < b.cree ? finJour : b.cree;
 }
+const RESTE_MAX = 50;   // au-delà, un niveau estimé à l'œil est trop imprécis pour en déduire l'autonomie
+/** Heures de chauffe d'un plein complet, d'après les remplissages (même calcul que le relais, worker.js) :
+    - sûrs : le poêle s'est arrêté en alarme avant le remplissage (réservoir vidé), ou le niveau restant
+      a été noté (8 h de chauffe avec 15 % restants = 9,4 h pour un plein) ;
+    - autres : remplissages sans repère, comptés comme vides. Ceux qui suivent une coupure automatique
+      sont ignorés : il restait des granulés, et les compter raccourcirait l'autonomie à chaque cycle. */
+function pleinsObserves(ch, rv) {
+  const r = ((rv && rv.recharges) || []).filter(x => Number.isFinite(Date.parse(x.le))).sort((a, b) => Date.parse(a.le) - Date.parse(b.le));
+  const surs = [], autres = [];
+  for (let i = 1; i < r.length; i++) {
+    const a = Date.parse(r[i - 1].le), b = Date.parse(r[i].le), h = minutesEntre2(a, b) / 60;
+    const fin = ((ch && ch.liste) || []).filter(c => Date.parse(c.fin) > a && Date.parse(c.fin) <= b)
+      .sort((x, y) => Date.parse(y.fin) - Date.parse(x.fin))[0];
+    if (typeof r[i].reste === "number") { if (r[i].reste <= RESTE_MAX) surs.push(h / (1 - r[i].reste / 100)); }
+    else if (fin && fin.origineFin === "alarme") surs.push(h);
+    else if (!fin || fin.origineFin !== "reservoir") autres.push(h);
+  }
+  // 10 derniers, écarts aberrants écartés
+  const garder = l => { const d = l.filter(h => h >= 2).slice(-10), med = d.slice().sort((x, y) => x - y)[Math.floor(d.length / 2)];
+    return d.filter(h => h >= med * 0.5 && h <= med * 1.6); };
+  return { surs: garder(surs), autres: garder(autres) };
+}
 /** État du réservoir : dernier remplissage (bouton ou sac déclaré), heures de chauffe depuis, autonomie estimée */
 function etatReservoir() {
   if (!D) return null;
@@ -262,13 +284,8 @@ function etatReservoir() {
   const pleins = ((reservoir && reservoir.recharges) || []).map(x => ({ le: x.le, qui: x.qui, type: "rempli" }))
     .concat(sacsSalon.map(b => ({ le: quandSac(b), qui: b.qui, type: "sac" }))).sort((a, b) => a.le < b.le ? 1 : -1);
   const dernier = pleins[0];
-  // Autonomie : d'abord ce qui a été observé entre deux « Rempli » consécutifs (médiane des 6 derniers),
-  // sinon l'estimation à partir des sacs déclarés. S'ajuste donc à chaque remplissage.
-  // 1. Observé : heures de chauffe entre deux « Rempli » consécutifs (10 derniers, écarts aberrants écartés)
-  const t = ((reservoir && reservoir.recharges) || []).map(x => Date.parse(x.le)).filter(Number.isFinite).sort((a, b) => a - b);
-  const iv = []; for (let i = 1; i < t.length; i++) iv.push((minutesDepuis(t[i - 1]) - minutesDepuis(t[i])) / 60);
-  const recents = iv.slice(-10), med = recents.slice().sort((a, b) => a - b)[Math.floor(recents.length / 2)];
-  const bons = recents.filter(h => h >= 2 && h >= med * 0.5 && h <= med * 1.6);
+  // Autonomie : 1. pleins observés entre deux « Rempli » (ceux vidés ou au niveau noté d'abord)
+  const { surs, autres } = pleinsObserves(chauffes, reservoir), calee = surs.length >= 3, bons = calee ? surs : autres;
   // 2. Sinon : sacs déclarés au salon
   const rs = rendementSalon(), hps = rs.parSac;
   const observee = bons.length >= 3 ? bons.reduce((x, h) => x + h, 0) / bons.length : null;
@@ -279,7 +296,7 @@ function etatReservoir() {
   const depuisSac = ((reservoir && reservoir.recharges) || []).filter(x => x.le > dernierSac).length;
   const reste = autonomie !== null && heures !== null ? Math.max(0, 1 - heures / autonomie) : null;
   const depasse = autonomie !== null && heures !== null && heures > autonomie ? heures - autonomie : 0;
-  return { capa, dernier, heures, autonomie, reste, depasse, source, nbObs, depuisSac, parSac: Math.round(1 / capa) };
+  return { capa, dernier, heures, autonomie, reste, depasse, source, calee, nbObs, depuisSac, parSac: Math.round(1 / capa) };
 }
 function couleurReservoir(reste) {
   return reste === null ? "#5d6178" : reste > .5 ? "#3fd29a" : reste > .25 ? "#f2d14b" : reste > .1 ? "#f0932b" : "#e04848";
@@ -343,7 +360,34 @@ function htmlReservoir(theme = "g") {
     <button class="gres-txt" data-gresdetail="1"><b>Réservoir${seuilCoupure().seuil ? ` <span class="gres-seuil">${seuilCoupure().seuil} %</span>` : ""}</b>
       <small>${resume} <span class="gres-plus">ⓘ</span></small></button>
     <div class="gres-actions"><button class="gres-maj" data-gresmaj="1" aria-label="Actualiser la jauge">↻</button><button class="gres-btn" data-gremplir="1">🪣 Rempli</button></div></div>
-    ${reservoir && reservoir.coupe ? `<div class="gres-coupe">⛔ Poêle éteint : réservoir presque vide. Remplis-le puis touche « Rempli ».</div>` : ""}`;
+    ${reservoir && reservoir.coupe ? `<div class="gres-coupe">⛔ Poêle éteint : réservoir presque vide. Remplis-le puis touche « Rempli ».</div>` : ""}
+    ${htmlReste(theme)}`;
+}
+/* « Il restait combien ? » : question facultative sous la jauge, pendant 24 h après un remplissage.
+   Pas posée si le poêle s'est arrêté en alarme (réservoir vidé) ni si la réponse est déjà notée. */
+function resteAnoter() {
+  const l = (reservoir && reservoir.recharges) || [], x = l[0];
+  if (!cfg.relais || !x || !l[1] || x.attente || typeof x.reste === "number" || store.get("g.resteIgnore") === x.le) return null;
+  if (Date.now() - Date.parse(x.le) > 864e5) return null;
+  const a = Date.parse(l[1].le), b = Date.parse(x.le);
+  const fin = ((chauffes && chauffes.liste) || []).filter(c => Date.parse(c.fin) > a && Date.parse(c.fin) <= b).sort((u, v) => Date.parse(v.fin) - Date.parse(u.fin))[0];
+  return fin && fin.origineFin !== "alarme" ? x : null;
+}
+function htmlReste(theme) {
+  if (!resteAnoter()) return "";
+  return `<div class="greste ${theme}"><div class="greste-tete"><span>Il restait combien avant de remplir ?</span><button type="button" data-greste="" aria-label="Ne pas répondre">✕</button></div>
+    <div class="greste-choix">${[0, 5, 10, 15, 20, 30].map(v => `<button type="button" data-greste="${v}">${v ? `${v} %` : "Vide"}</button>`).join("")}</div></div>`;
+}
+async function noterReste(v) {
+  const x = resteAnoter(); if (!x) return;
+  const maj = () => { rendre(); window.dispatchEvent(new Event("reservoir")); };
+  if (v === "") { store.set("g.resteIgnore", x.le); return maj(); }
+  x.reste = Number(v); maj();
+  try {
+    const j = await relais("/reservoir", { action: "reste", le: x.le, reste: Number(v) });
+    reservoir = j.reservoir; maj();
+    toast(`✓ Noté : ${Number(v) ? `${v} % restants` : "réservoir vide"}`);
+  } catch (err) { delete x.reste; maj(); toast(`⚠️ Niveau non enregistré : ${err.message}`); }
 }
 /** Seuil de coupure du réservoir en ce moment : celui du programme en cours (option du programme),
     sinon l'ancien réglage général des Granulés s'il existe. */
@@ -368,7 +412,8 @@ function detailReservoir() {
     ${(pv => pv ? `<div class="gbloc"><div class="gtit">Prévision</div><div class="sub">D'après tes chauffes des 3 dernières semaines aux mêmes heures, par température dehors semblable (prévue entre ${nb(pv.tmin, 0)} et ${nb(pv.tmax, 0)} °C sur 24 h). Elle suit tes habitudes et tes programmes passés : si tu changes un programme, il lui faudra quelques jours pour s'adapter.</div></div>` : "")(prevoirVide(e))}
     <div class="gbloc"><div class="gtit">Calcul</div>
       <div class="sub">${e.source === "remplissages"
-        ? `Moyenne des ${e.nbObs} derniers réservoirs : <b>${duree(Math.round(e.autonomie * 60))} de chauffe</b> entre deux « Rempli ». La jauge s'ajuste à chaque remplissage.${rs.parSac ? `<br>Par les sacs déclarés : ${nb(rs.parSac)} h par sac, soit ${duree(Math.round(rs.parSac * e.capa * 60))} par réservoir${rs.parSac * e.capa > e.autonomie * 1.15 ? " : plus que ce qui est observé, un sac a peut-être été oublié" : ""}.` : ""}`
+        ? `${e.calee ? `Moyenne de ${e.nbObs} pleins vidés jusqu'au bout ou dont tu as noté le reste : <b>${duree(Math.round(e.autonomie * 60))} de chauffe</b> par plein. Noter ce qui restait affine la jauge.`
+          : `Moyenne des ${e.nbObs} derniers réservoirs : <b>${duree(Math.round(e.autonomie * 60))} de chauffe</b> entre deux « Rempli ». La jauge s'ajuste à chaque remplissage.`}${rs.parSac ? `<br>Par les sacs déclarés : ${nb(rs.parSac)} h par sac, soit ${duree(Math.round(rs.parSac * e.capa * 60))} par réservoir${rs.parSac * e.capa > e.autonomie * 1.15 ? " : plus que ce qui est observé, un sac a peut-être été oublié" : ""}.` : ""}`
         : rs.parSac ? `${nb(rs.heures, 0)} h de chauffe pour ${sacsTxt(rs.sacs)} brûlés au salon depuis le ${dateCourte(rs.depuis)}, soit <b>${nb(rs.parSac)} h par sac</b>. Le réservoir tient ${e.capa === 0.5 ? "½" : nb(e.capa, 2)} sac, donc environ ${duree(Math.round(e.autonomie * 60))}.${rs.sacs < 4 ? "<br>Encore peu de données : l'estimation s'affinera avec les prochains sacs." : ""}`
         : "Il faut au moins un sac déclaré au salon, ou quelques « Rempli », depuis le début du journal des chauffes."}</div></div>
     ${seuilCoupure().seuil ? `<div class="gbloc"><div class="sub">⛔ Le poêle s'éteint si le réservoir passe sous <b>${seuilCoupure().seuil} %</b>${seuilCoupure().prog ? ` (programme « ${esc(seuilCoupure().prog)} »)` : ""}, à partir de 4 sacs de données. Réglable dans chaque programme du mode automatique.</div></div>` : ""}
@@ -386,7 +431,7 @@ function feuilleRemplissages() {
     <p class="sub" style="font-size:14px">Indique quand tu as réellement rempli le réservoir (7 derniers jours au plus).</p>
     <div class="two">${champ("Date", `<input type="date" name="jour" value="${iso(d)}">`)}${champ("Heure", `<input type="time" name="heure" value="${pad2(d.getHours())}:${pad2(Math.floor(d.getMinutes() / 5) * 5)}">`)}</div>
     <button class="gvalider vert" type="submit">🪣 Noter ce remplissage</button>
-    ${liste.length ? `<div class="gtit" style="margin-top:18px">Derniers remplissages</div><div class="glist">${liste.map(x => `<div class="gitem vert"><span class="gic vert">🪣</span><div class="gitxt"><b>${lib(x)}</b><small>${x.qui ? esc(x.qui) : ""}${x.corrige ? " · noté après coup" : ""}</small></div><button type="button" class="gbtn-ic" data-suppr="${esc(x.le)}" aria-label="Supprimer">🗑</button></div>`).join("")}</div>` : ""}`, dlg => {
+    ${liste.length ? `<div class="gtit" style="margin-top:18px">Derniers remplissages</div><div class="glist">${liste.map(x => `<div class="gitem vert"><span class="gic vert">🪣</span><div class="gitxt"><b>${lib(x)}</b><small>${x.qui ? esc(x.qui) : ""}${x.corrige ? " · noté après coup" : ""}${typeof x.reste === "number" ? ` · restait ${x.reste} %` : ""}</small></div><button type="button" class="gbtn-ic" data-suppr="${esc(x.le)}" aria-label="Supprimer">🗑</button></div>`).join("")}</div>` : ""}`, dlg => {
     if (window.ameliorerChamp) ameliorerChamp(dlg.querySelector('input[name="heure"]'), { theme: "g", titre: "Heure du remplissage", pas: 5 });
     const f = dlg.querySelector("form");
     f.addEventListener("submit", async ev => {
@@ -422,7 +467,7 @@ async function remplirReservoir() {
   const liste = (reservoir && reservoir.recharges) || [];
   if (liste[0] && Date.now() - Date.parse(liste[0].le) < 3 * 60000) return toast("Remplissage déjà noté il y a moins de 3 min");
   remplissageEnCours = true;
-  reservoir = { ...(reservoir || {}), recharges: [{ le: new Date().toISOString(), qui: cfg.qui || "" }, ...liste] };
+  reservoir = { ...(reservoir || {}), recharges: [{ le: new Date().toISOString(), qui: cfg.qui || "", attente: true }, ...liste] };
   delete reservoir.coupe;
   rendre(); window.dispatchEvent(new Event("reservoir"));
   const e = etatReservoir();
@@ -1774,6 +1819,7 @@ $("vueGranules").addEventListener("click", ev => {
   if (ds.gagrandir) return ouvrirGrand();
   if (ds.gremplir) return remplirReservoir();
   if (ds.gresmaj) return actualiserReservoir();
+  if (ds.greste !== undefined) return noterReste(ds.greste);
   if (ds.gresoubli) return feuilleRemplissages();
   if (ds.gresdetail) return detailReservoir();
   if (t.id === "gPlus") return basculerRadial(!radial.classList.contains("ouvert"));
@@ -1824,7 +1870,7 @@ function vue(v) {
   const z = $("vueGranules");
   if (etat.sens) { z.classList.remove("gentre-gauche", "gentre-droite"); void z.offsetWidth; z.classList.add(`gentre-${etat.sens}`); etat.sens = null; }
 }
-window.granules = { charger, rendre, vue, feuilleAjout, feuilleReglages, vueActive: () => etat.vue, estCharge: () => !!D, htmlReservoir, remplirReservoir, actualiserReservoir, feuilleRemplissages, detailReservoir, ouvrirJournee };
+window.granules = { charger, rendre, vue, feuilleAjout, feuilleReglages, vueActive: () => etat.vue, estCharge: () => !!D, htmlReservoir, remplirReservoir, noterReste, actualiserReservoir, feuilleRemplissages, detailReservoir, ouvrirJournee };
 document.addEventListener("visibilitychange", () => { if (!document.hidden && cfg.token && !$("vueGranules").hidden && !ecriture) charger(); });
 if (cfg.token) { if (!$("vueGranules").hidden) rendre(); charger(); }   // chargé dès le départ : la jauge du réservoir s'affiche aussi sur l'écran Poêle
 })();
