@@ -373,9 +373,18 @@ function resteAnoter() {
   const fin = ((chauffes && chauffes.liste) || []).filter(c => Date.parse(c.fin) > a && Date.parse(c.fin) <= b).sort((u, v) => Date.parse(v.fin) - Date.parse(u.fin))[0];
   return fin && fin.origineFin !== "alarme" ? x : null;
 }
+/** Niveau (%) que la jauge estimait juste avant le dernier remplissage ; null si inconnu ou trop haut pour être noté */
+function resteEstime() {
+  const l = (reservoir && reservoir.recharges) || [], e = etatReservoir();
+  if (!l[1] || !e || !e.autonomie) return null;
+  const pct = Math.round(Math.max(0, 1 - minutesEntre2(Date.parse(l[1].le), Date.parse(l[0].le)) / 60 / e.autonomie) * 100);
+  return pct <= RESTE_MAX ? pct : null;
+}
 function htmlReste(theme) {
   if (!resteAnoter()) return "";
+  const est = resteEstime();
   return `<div class="greste ${theme}"><div class="greste-tete"><span>Il restait combien avant de remplir ?</span><button type="button" data-greste="" aria-label="Ne pas répondre">✕</button></div>
+    ${est === null ? "" : `<button type="button" class="greste-juste" data-greste="${est}">✓ L'estimation était juste : ${est} %</button>`}
     <div class="greste-choix">${[0, 5, 10, 15, 20, 30].map(v => `<button type="button" data-greste="${v}">${v ? `${v} %` : "Vide"}</button>`).join("")}</div></div>`;
 }
 async function noterReste(v) {
