@@ -1,20 +1,24 @@
-# Appli Android du poêle (widgets)
+# Appli Android du poêle
 
-Petite appli dont le seul rôle est d'offrir des widgets d'écran d'accueil. L'appli elle-même reste la PWA
-installée par Chrome (et ses notifications Web Push) : un appui sur l'icône ou sur un widget d'état ouvre la PWA.
+Une seule appli : la page `https://btapin.github.io/poele-app/` en plein écran, et des widgets d'écran d'accueil.
+
+La page est affichée par Chrome en « Trusted Web Activity » (`Navigateur.java`) : elle partage donc le stockage de Chrome
+(jeton, réglages) et ses notifications Web Push avec la PWA, qui n'a plus besoin d'être installée. Chrome retire sa barre
+d'adresse grâce à `https://btapin.github.io/.well-known/assetlinks.json` (dépôt `btapin/btapin.github.io`), qui contient
+l'empreinte de la clé de signature : changer de clé impose de changer ce fichier. Les notifications s'affichent au nom de
+l'appli par `NotificationsService`. `aidl/` décrit le protocole de Chrome (extrait d'androidx.browser).
 
 - **État du poêle** : 🔥 en marche / ❄️ éteint / ⚠️ alarme, température du salon, consigne. L'heure du relevé
   s'affiche quand il date de plus de 10 minutes ou que le relais ne répond pas.
 - **Réservoir du poêle** : jauge du réservoir du salon (même calcul que la jauge de l'appli), temps de chauffe restant.
-- **Marche / arrêt du poêle** : l'état du poêle. Sans jeton, un appui ouvre la PWA ; avec le jeton GitHub saisi dans
-  les réglages, un appui propose d'allumer ou d'éteindre, avec confirmation (POST /commande du relais).
+- **Marche / arrêt du poêle** : l'état du poêle. Sans jeton, un appui ouvre l'appli ; avec le jeton GitHub reçu de
+  la page, un appui propose d'allumer ou d'éteindre, avec confirmation (POST /commande du relais).
 
 Les widgets lisent `GET /widget?cle=…&format=json` sur le relais (lecture seule, même clé que KWGT), à la pose,
 toutes les 15 minutes environ, à l'ouverture de l'appli et après une commande.
 
 - Installer : télécharger `https://btapin.github.io/poele-app/poele.apk` sur le téléphone et accepter l'installation
-  d'une appli hors Play Store. Au premier lancement, saisir l'adresse du relais et la clé du widget (on peut coller
-  l'adresse KWGT complète). Réglages ensuite : appui long sur l'icône › « Réglages des widgets ».
+  d'une appli hors Play Store. Relier les widgets : Réglages de l'appli › « Activer les widgets Android ».
 - Widgets : appui long sur l'écran d'accueil › Widgets › Poêle.
 - Compiler : `android/build.sh` (outils et clé de signature : voir l'en-tête du script). Monter le numéro dans
   `version.txt` à chaque nouvelle version.

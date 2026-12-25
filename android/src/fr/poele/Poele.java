@@ -7,8 +7,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.SystemClock;
 
@@ -22,12 +20,11 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
 import java.util.Date;
-import java.util.List;
 import java.util.Locale;
 
 /**
  * Ce que partagent les widgets : réglages, dernier état reçu du relais (GET /widget?format=json, lecture seule),
- * ouverture de la PWA et commande marche/arrêt (POST /commande avec le jeton GitHub, seulement s'il est saisi).
+ * ouverture de l'appli et commande marche/arrêt (POST /commande avec le jeton GitHub, seulement s'il est saisi).
  */
 final class Poele {
     static final String APPLI_DEFAUT = "https://btapin.github.io/poele-app/";
@@ -119,7 +116,7 @@ final class Poele {
             err = "À configurer";
         } else {
             try {
-                // Relié depuis la PWA : le jeton GitHub suffit (lecture seule) ; sinon la clé du widget (KWGT)
+                // Relié depuis la page : le jeton GitHub suffit (lecture seule) ; sinon la clé du widget (KWGT)
                 String k = cle(ctx);
                 Reponse r = k.isEmpty()
                         ? appeler("GET", relais(ctx) + "/widget?format=json", jeton(ctx), null, 25000)
@@ -130,7 +127,7 @@ final class Poele {
                     enregistrerEtat(ctx, j);
                     err = "";
                 } else if (r.code == 401) {
-                    err = "Accès refusé par le relais : dans la PWA, Réglages › « Activer les widgets Android »";
+                    err = "Accès refusé par le relais : dans l'appli, Réglages › « Activer les widgets Android »";
                 }
                 else err = "Relais : erreur " + r.code;
             } catch (Exception e) {
@@ -185,10 +182,9 @@ final class Poele {
         return ids(ctx, WidgetEtat.class).length + ids(ctx, WidgetReservoir.class).length + ids(ctx, WidgetMarche.class).length == 0;
     }
 
-    /** Appui sur un widget d'état : ouvre la PWA (ou les réglages si rien n'est configuré). */
+    /** Appui sur un widget d'état : ouvre l'appli. */
     static PendingIntent appuiOuvrir(Context ctx, int code) {
-        Intent i = new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        return PendingIntent.getActivity(ctx, code, intentionAppli(ctx), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     /** Rafraîchissement régulier tant qu'il reste un widget (alarme inexacte : regroupée avec les autres réveils). */
@@ -211,30 +207,20 @@ final class Poele {
         ctx.sendBroadcast(new Intent(ctx, Rafraichir.class));
     }
 
-    // ------------------------------------------------------------------ PWA
+    // ------------------------------------------------------------------ ouverture de l'appli
 
-    /** Ouvre la PWA installée par Chrome (WebAPK) si on la trouve, sinon l'adresse dans le navigateur. */
-    static void ouvrirAppli(Context ctx) { ouvrirAppli(ctx, ""); }
-
-    /** suffixe : ajouté à l'adresse, par exemple "?widgets=1" pour montrer le bouton de liaison. */
-    static void ouvrirAppli(Context ctx, String suffixe) {
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(appli(ctx) + suffixe)).addCategory(Intent.CATEGORY_BROWSABLE)
+    /** Même intention que l'icône : ramène l'appli déjà ouverte au premier plan au lieu d'en empiler une seconde. */
+    static Intent intentionAppli(Context ctx) {
+        return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClass(ctx, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            List<ResolveInfo> l = ctx.getPackageManager().queryIntentActivities(i, PackageManager.MATCH_ALL);
-            for (ResolveInfo r : l) {
-                if (r.activityInfo != null && r.activityInfo.packageName.startsWith("org.chromium.webapk")) {
-                    i.setClassName(r.activityInfo.packageName, r.activityInfo.name);
-                    break;
-                }
-            }
-        } catch (RuntimeException ignore) { }
-        try {
-            ctx.startActivity(i);
-        } catch (RuntimeException e) {
-            i.setComponent(null);
-            try { ctx.startActivity(i); } catch (RuntimeException ignore) { }
-        }
+    }
+
+    static void ouvrirAppli(Context ctx) { ctx.startActivity(intentionAppli(ctx)); }
+
+    /** Ouvre l'appli sur le bouton « Activer les widgets Android ». */
+    static void ouvrirLiaison(Context ctx) {
+        ctx.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(appli(ctx) + "?widgets=1")).setClass(ctx, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
     }
 
     // ------------------------------------------------------------------ mise en forme

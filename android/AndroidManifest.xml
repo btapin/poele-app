@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Appli Android du poêle : uniquement des widgets d'écran d'accueil. L'appli elle-même reste la PWA (Chrome) :
-     l'icône et les widgets d'état l'ouvrent. -->
+<!-- Appli Android du poêle : la page de l'appli en plein écran (affichée par Chrome) et les widgets d'écran d'accueil. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.poele">
 
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Pour retrouver la PWA installée (WebAPK de Chrome) qui gère l'adresse de l'appli. -->
+    <!-- Notifications de la page, affichées au nom de l'appli (Android 13+). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Pour trouver le navigateur qui affiche la page (Chrome). -->
     <queries>
+        <package android:name="com.android.chrome" />
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />
@@ -20,21 +26,41 @@
         android:allowBackup="false"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
-        <!-- Icône de l'appli : ouvre la PWA (ou les réglages tant que rien n'est configuré). -->
+        <!-- L'appli : icône, appui sur un widget d'état ou sur une notification (lien vers la page). -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:excludeFromRecents="true"
-            android:noHistory="true">
+            android:theme="@style/Ouverture">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Chrome exige ce filtre pour confier les notifications à l'appli. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="btapin.github.io" android:pathPrefix="/poele-app/" />
+            </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/raccourcis" />
         </activity>
 
-        <!-- Réglages : relais, clé du widget, adresse de la PWA, jeton pour la marche/arrêt. -->
+        <!-- Notifications de la page, confiées par Chrome (l'appelant est vérifié dans le service). -->
+        <service android:name=".NotificationsService" android:exported="true">
+            <intent-filter>
+                <action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data android:name="android.support.customtabs.trusted.SMALL_ICON" android:resource="@drawable/icone_notification" />
+        </service>
+        <activity
+            android:name=".AutorisationActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:taskAffinity="fr.poele.autorisation"
+            android:excludeFromRecents="true" />
+
+        <!-- Réglages : relais, clé du widget, adresse de la page, jeton pour la marche/arrêt. -->
         <activity
             android:name=".ReglagesActivity"
             android:exported="true"
@@ -46,7 +72,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Lien envoyé par la PWA (« Activer les widgets Android ») : relais + jeton, sans saisie. -->
+        <!-- Lien envoyé par la page (« Activer les widgets Android ») : relais + jeton, sans saisie. -->
         <activity
             android:name=".LiaisonActivity"
             android:exported="true"

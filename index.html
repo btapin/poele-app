@@ -845,7 +845,7 @@
 
   <div class="bloc" id="cardWidgets" hidden>
     <h3>📱 Widgets Android</h3>
-    <p class="hint">Installe d'abord l'appli des widgets (<a href="poele.apk">poele.apk</a>), puis touche ce bouton : elle reçoit l'adresse du relais et ton jeton, sans rien à saisir.</p>
+    <p class="hint">Avec l'<a href="poele.apk">appli Android</a> (écran complet et widgets), touche ce bouton : les widgets reçoivent l'adresse du relais et ton jeton, sans rien à saisir.</p>
     <button class="save dirty" id="btnWidgets" type="button">Activer les widgets Android</button>
   </div>
 
@@ -1806,7 +1806,7 @@ $("btnForgetYes").addEventListener("click", () => {
   store.del("poele.token"); cfg.token = ""; $("confirmForget").classList.remove("show"); $("dlg").close(); demarrer();
 });
 
-/* ---------- Widgets Android : transmet relais + jeton + prénom à l'appli des widgets ---------- */
+/* ---------- Widgets Android : transmet relais + jeton + prénom à l'appli Android ---------- */
 const ANDROID = /Android/i.test(navigator.userAgent);
 $("cardWidgets").hidden = !ANDROID;
 $("btnWidgets").addEventListener("click", () => {
@@ -1815,7 +1815,7 @@ $("btnWidgets").addEventListener("click", () => {
   const apk = new URL("poele.apk", location.href).href;
   location.href = `intent://config?${q}#Intent;scheme=poele;package=fr.poele;S.browser_fallback_url=${encodeURIComponent(apk)};end`;
 });
-// Ouverte par l'appli des widgets pas encore reliée : on montre directement le bouton
+// Ouverte par l'appli Android dont les widgets ne sont pas encore reliés : on montre directement le bouton
 if (ANDROID && new URLSearchParams(location.search).has("widgets")) {
   history.replaceState(null, "", location.pathname);
   setTimeout(() => { if (cfg.token) { ouvrirReglages(); $("cardWidgets").scrollIntoView({ block: "center" }); } }, 600);

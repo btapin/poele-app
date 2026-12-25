@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Fond de la page pendant l'ouverture de Chrome -->
+    <style name="Ouverture" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/fond_icone</item>
+        <item name="android:statusBarColor">@color/fond_icone</item>
+        <item name="android:navigationBarColor">@color/fond_icone</item>
+    </style>
     <style name="Dialogue" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
         <item name="android:windowMinWidthMajor">80%</item>
         <item name="android:windowMinWidthMinor">90%</item>

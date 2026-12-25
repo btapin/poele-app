@@ -13,7 +13,7 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 /**
- * Lien poele://config?r=…&j=…&q=… envoyé par le bouton « Activer les widgets Android » de la PWA :
+ * Lien poele://config?r=…&j=…&q=… envoyé par le bouton « Activer les widgets Android » de l'appli :
  * enregistre l'adresse du relais, le jeton et le prénom (aucune saisie), puis lit l'état une première fois.
  * Le lien doit contenir l'adresse ET le jeton : une page tierce ne peut donc pas détourner le jeton déjà enregistré.
  */
@@ -33,7 +33,7 @@ public class LiaisonActivity extends Activity {
         String j = u == null ? null : u.getQueryParameter("j");
         String q = u == null ? null : u.getQueryParameter("q");
         if (r == null || j == null || !r.trim().startsWith("https://") || j.trim().isEmpty()) {
-            fin("Lien incomplet", "Ouvre la PWA du poêle, puis Réglages › « Activer les widgets Android ».");
+            fin("Lien incomplet", "Ouvre l'appli Poêle, puis Réglages › « Activer les widgets Android ».");
             return;
         }
         Poele.prefs(this).edit()
