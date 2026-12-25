@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Compile et signe l'appli Android du poêle (widgets), sans Android Studio ni Gradle.
+# Compile et signe l'appli Android du poêle (écran complet et widgets), sans Android Studio ni Gradle.
 #
-# Outils (Ubuntu / Debian) : sudo apt-get install aapt dalvik-exchange zipalign apksigner openjdk-17-jdk-headless
+# Outils (Ubuntu / Debian) : sudo apt-get install aapt aidl dalvik-exchange zipalign apksigner openjdk-17-jdk-headless
 # Les classes et ressources d'Android 14 (API 34) viennent de Maven Central (org.robolectric:android-all), gardées en
 # cache ; l'aapt de Debian ne sait pas lire les ressources compactes d'Android 15. Cible : Android 15 (targetSdk 35).
 #
@@ -9,7 +9,7 @@
 # Elle n'est JAMAIS dans git : chemin dans POELE_CLE (défaut /mnt/project-files/android/cle-poele.jks),
 # mot de passe dans le fichier POELE_CLE.mdp à côté. Sans clé, le script en crée une.
 #
-# Résultat : poele.apk à la racine du dépôt (servie par GitHub Pages à côté de la PWA).
+# Résultat : poele.apk à la racine du dépôt (servie par GitHub Pages à côté de la page).
 set -euo pipefail
 
 ICI="$(cd "$(dirname "$0")" && pwd)"
@@ -50,6 +50,9 @@ aapt package -f -m -J "$B/gen" -M "$ICI/AndroidManifest.xml" -S "$ICI/res" -I "$
   --min-sdk-version 24 --target-sdk-version 35 \
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
   -F "$B/res.apk"
+
+echo "Interfaces de Chrome…"
+find "$ICI/aidl" -name '*.aidl' | while read -r f; do aidl -p"$ICI/aidl/android.preprocessed" -I"$ICI/aidl" -o"$B/gen" "$f"; done
 
 echo "Java…"
 find "$ICI/src" "$B/gen" -name '*.java' > "$B/sources.txt"

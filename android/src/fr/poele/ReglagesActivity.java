@@ -15,7 +15,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * Réglages des widgets : adresse du relais et clé du widget (les mêmes que pour KWGT), adresse de la PWA,
+ * Réglages des widgets : adresse du relais et clé du widget (les mêmes que pour KWGT), adresse de la page,
  * et, facultatif, le jeton GitHub de l'appli pour que le widget Marche/arrêt pilote le poêle.
  * S'ouvre aussi à la pose d'un widget (avant Android 12) et par appui long sur un widget › Réglages.
  */
@@ -43,17 +43,17 @@ public class ReglagesActivity extends Activity {
         setContentView(s);
 
         titre(c, "Widgets du poêle");
-        note(c, "Le plus simple : dans la PWA du poêle, Réglages › « Activer les widgets Android ». Rien à saisir ici.");
+        note(c, "Le plus simple : dans l'appli Poêle, Réglages › « Activer les widgets Android ». Rien à saisir ici.");
         Button pwa = new Button(this);
-        pwa.setText("Ouvrir la PWA pour relier les widgets");
-        pwa.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { Poele.ouvrirAppli(ReglagesActivity.this, "?widgets=1"); } });
+        pwa.setText("Ouvrir l'appli pour relier les widgets");
+        pwa.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { Poele.ouvrirLiaison(ReglagesActivity.this); } });
         c.addView(pwa, new LinearLayout.LayoutParams(-1, -2));
         titre(c, "Réglage manuel (facultatif)");
         note(c, "Les widgets lisent le relais Cloudflare avec la même clé que KWGT. Tu peux coller ici l'adresse complète "
                 + "du widget KWGT (…/widget?cle=…) : l'adresse et la clé seront séparées toutes seules.");
         relais = champ(c, "Adresse du relais", "https://poele.xxxx.workers.dev", Poele.relais(this), InputType.TYPE_TEXT_VARIATION_URI);
         cle = champ(c, "Clé du widget", "", Poele.cle(this), InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-        appli = champ(c, "Adresse de l'appli (PWA)", Poele.APPLI_DEFAUT, Poele.prefs(this).getString("appli", ""), InputType.TYPE_TEXT_VARIATION_URI);
+        appli = champ(c, "Adresse de la page de l'appli", Poele.APPLI_DEFAUT, Poele.prefs(this).getString("appli", ""), InputType.TYPE_TEXT_VARIATION_URI);
 
         titre(c, "Marche / arrêt (facultatif)");
         note(c, "Sans jeton, un appui sur le widget Marche/arrêt ouvre l'appli. Avec le jeton GitHub de l'appli du poêle, "

@@ -11,7 +11,7 @@ import org.json.JSONObject;
 
 /**
  * Marche/arrêt : affiche si le poêle chauffe. Un appui ouvre la confirmation « Allumer / Éteindre le poêle ? »
- * quand un jeton est saisi dans les réglages ; sans jeton, il ouvre la PWA (le widget reste en lecture seule).
+ * quand un jeton est saisi dans les réglages ; sans jeton, il ouvre l'appli (le widget reste en lecture seule).
  */
 public class WidgetMarche extends WidgetBase {
 
