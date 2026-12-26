@@ -904,8 +904,11 @@
 <dialog id="dlgAbs" aria-labelledby="absTitre">
   <form method="dialog" id="formAbs">
     <div class="dhead"><h2 id="absTitre"><span aria-hidden="true">🧳</span> Partir en absence</h2><button class="icon-btn" type="button" data-fermer-abs aria-label="Fermer">✕</button></div>
-    <p class="hint" style="margin-top:4px">Pendant l'absence, les programmes sont mis en pause. Le poêle ne s'allume que pour protéger la maison du gel.</p>
-    <label class="f">Jusqu'au (inclus)<input type="date" id="absFin"></label>
+    <p class="hint" style="margin-top:4px">Pendant l'absence, les programmes sont mis en pause. Le poêle ne s'allume que pour protéger la maison du gel et, si tu donnes une heure, pour qu'elle soit chaude à ton retour.</p>
+    <label class="f">Date de retour<input type="date" id="absFin"></label>
+    <label class="f">Heure de retour approximative<input type="time" id="absHeure"></label>
+    <button class="save" type="button" id="absSansHeure" hidden>Retirer l'heure</button>
+    <p class="note" id="absPrevision" aria-live="polite"></p>
     <div class="f" style="margin-top:12px">Garder au moins
       <div class="stepper"><button type="button" data-t="hg" data-d="-0.5" aria-label="Moins">−</button><output id="vhg">12</output><button type="button" data-t="hg" data-d="0.5" aria-label="Plus">+</button></div>
       <p class="note" id="absNote"></p>
@@ -935,7 +938,7 @@
 const $ = id => document.getElementById(id);
 const WF = "poele.yml";
 const DEFAUTS = { TEMP_MIN: "18", TEMP_MAX: "20", HEURE_DEBUT: "06:30", HEURE_FIN: "22:00",
-  HEURE_DEBUT_WE: "-", HEURE_FIN_WE: "-", ABSENCE_FIN: "-", HORS_GEL: "12", PROGRAMMES: "-" };
+  HEURE_DEBUT_WE: "-", HEURE_FIN_WE: "-", ABSENCE_FIN: "-", ABSENCE_HEURE: "-", HORS_GEL: "12", PROGRAMMES: "-" };
 
 /* ---------- Stockage local (protégé) ---------- */
 const store = {
@@ -1319,20 +1322,52 @@ function appliquerOptionsAuto(r) {
 }
 function majAbsence() {
   const abs = absenceEnCours();
-  const lib = v => new Date(v + "T12:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "long" });
-  $("absEtat").textContent = abs ? `Jusqu'au ${lib(initial.ABSENCE_FIN)} · hors-gel ${fmt(vals.hg)} °C` : "Désactivé";
+  $("absEtat").textContent = abs ? `Retour ${retourLib(initial, "short")} · hors-gel ${fmt(vals.hg)} °C` : "Désactivé";
   $("btnAbsence").textContent = abs ? "Modifier l'absence" : "Partir en absence…";
   majCible();
 }
+/** Décale une date « AAAA-MM-JJ » de n jours */
+const decalerJour = (v, n) => { const d = new Date(v + "T12:00"); d.setDate(d.getDate() + n); return isoLocal(d); };
+/** Date de retour. Sans heure, ABSENCE_FIN est le dernier jour d'absence : les programmes reprennent le lendemain à 0h. */
+const dateRetour = r => heureOk(r.ABSENCE_HEURE) ? r.ABSENCE_FIN : decalerJour(r.ABSENCE_FIN, 1);
+/** « dimanche 27 décembre vers 18h00 » */
+const retourLib = (r, jour = "long") => new Date(dateRetour(r) + "T12:00").toLocaleDateString("fr-FR", { weekday: jour, day: "numeric", month: "long" })
+  + (heureOk(r.ABSENCE_HEURE) ? ` vers ${hLib(r.ABSENCE_HEURE)}` : "");
+/** Sous l'heure de retour : quand le poêle devrait s'allumer (calcul du relais, avec la température actuelle) */
+let demandePrevision = 0;
+async function majPrevision() {
+  const n = ++demandePrevision, date = $("absFin").value, heure = $("absHeure").value, z = $("absPrevision");
+  $("absSansHeure").hidden = !heure; $("absErr").textContent = "";
+  if (!heure) { z.textContent = "Sans heure, les programmes reprennent normalement dès le jour du retour, à partir de 0h00."; return; }
+  if (!$("auto").checked) { z.textContent = "⚠️ Le mode automatique est désactivé : le poêle ne s'allumera pas avant ton retour."; return; }
+  if (!cfg.relais) { z.textContent = "⚠️ Le relais n'est pas configuré : le poêle ne s'allumera pas avant ton retour."; return; }
+  if (!date) { z.textContent = ""; return; }
+  z.textContent = "Calcul de l'heure d'allumage…";
+  let t;
+  try {
+    const e = await relais(`/absence/estimation?date=${date}&heure=${heure}`);
+    if (e.max === null) t = "⚠️ Aucun programme actif : le poêle ne sait pas quelle température atteindre.";
+    else if (e.assezChaud) t = `Il fait ${fmt(e.temperature)} °C, presque les ${fmt(e.max)} °C du programme « ${e.programme} ». Le poêle s'allumera avant ton retour si le salon refroidit.`;
+    else {
+      const [j, h] = e.allumage.split("T"), passe = e.allumage <= `${isoParis()}T${heureParisNow()}`;
+      t = `Pour atteindre ${fmt(e.max)} °C (maximum du programme « ${e.programme} »), allumage ${passe ? "dès maintenant" : `prévu ${j === date ? "" : new Date(j + "T12:00").toLocaleDateString("fr-FR", { weekday: "long" }) + " "}vers ${hLib(h)}`} : environ ${dureeLib(e.minutes)} de chauffe depuis ${fmt(e.temperature)} °C. L'heure s'ajuste si la température change.`;
+    }
+  } catch (err) { t = `Heure d'allumage non calculée (${err.message}).`; }
+  if (n === demandePrevision) z.textContent = t;
+}
+$("absFin").addEventListener("change", majPrevision);
+$("absHeure").addEventListener("change", majPrevision);
+$("absSansHeure").addEventListener("click", () => { $("absHeure").value = ""; majPrevision(); });
 function ouvrirAbsence() {
   const abs = absenceEnCours();
   vals.hg = parseFloat(String(initial.HORS_GEL || "12").replace(",", ".")) || 12;
-  if (abs) $("absFin").value = initial.ABSENCE_FIN;
+  $("absHeure").value = abs && heureOk(initial.ABSENCE_HEURE) ? initial.ABSENCE_HEURE : "";
+  if (abs) $("absFin").value = dateRetour(initial);
   else { const d = new Date(); d.setDate(d.getDate() + 7); $("absFin").value = isoLocal(d); }
   $("absTitre").lastChild.textContent = abs ? " Modifier l'absence" : " Partir en absence";
   $("absOk").textContent = abs ? "Enregistrer" : "Activer l'absence";
   $("absStop").hidden = !abs; $("absErr").textContent = "";
-  majSteppers();
+  majSteppers(); majPrevision();
   $("dlgAbs").showModal(); document.documentElement.classList.add("bloque");
 }
 $("btnAbsence").addEventListener("click", ouvrirAbsence);
@@ -1345,21 +1380,22 @@ document.querySelectorAll(".stepper button[data-d]").forEach(b => b.addEventList
 }));
 $("formAbs").addEventListener("submit", ev => {
   ev.preventDefault();
-  const fin = $("absFin").value;
-  if (!/^\d{4}-\d\d-\d\d$/.test(fin) || fin < isoLocal(new Date())) { $("absErr").textContent = "Choisis une date de retour à partir d'aujourd'hui."; return; }
-  enregistrerAbsence({ ABSENCE_FIN: fin, HORS_GEL: String(vals.hg) });
+  const retour = $("absFin").value, heure = $("absHeure").value;
+  const futur = /^\d{4}-\d\d-\d\d$/.test(retour) && (heure ? `${retour}T${heure}` > `${isoParis()}T${heureParisNow()}` : retour > isoParis());
+  if (!futur) { $("absErr").textContent = heure ? "Choisis un retour plus tard que maintenant." : "Choisis une date de retour à partir de demain, ou ajoute une heure."; return; }
+  enregistrerAbsence({ ABSENCE_FIN: heure ? retour : decalerJour(retour, -1), ABSENCE_HEURE: heure || "-", HORS_GEL: String(vals.hg) });
 });
-$("absStop").addEventListener("click", () => enregistrerAbsence({ ABSENCE_FIN: "-", HORS_GEL: String(initial.HORS_GEL || "12") }));
+$("absStop").addEventListener("click", () => enregistrerAbsence({ ABSENCE_FIN: "-", ABSENCE_HEURE: "-", HORS_GEL: String(initial.HORS_GEL || "12") }));
 async function enregistrerAbsence(c) {
   $("absOk").disabled = $("absStop").disabled = true; $("absErr").textContent = "";
   try {
-    const lib = v => v === "-" ? "aucune" : new Date(v + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
     const changes = [];
+    if (c.ABSENCE_FIN !== initial.ABSENCE_FIN || c.ABSENCE_HEURE !== initial.ABSENCE_HEURE)
+      changes.push(c.ABSENCE_FIN === "-" ? "Mode absence désactivé" : `Mode absence, retour ${retourLib(c)}`);
     for (const [k, v] of Object.entries(c)) {
       if (v === initial[k]) continue;
       await ecrireVariable(k, v);
-      if (k === "ABSENCE_FIN") changes.push(v === "-" ? "Mode absence désactivé" : `Mode absence jusqu'au ${lib(v)}`);
-      else changes.push(`Hors-gel ${fmt(initial[k])} → ${fmt(v)} °C`);
+      if (k === "HORS_GEL") changes.push(`Hors-gel ${fmt(initial[k])} → ${fmt(v)} °C`);
     }
     Object.assign(initial, c);
     $("dlgAbs").close(); majAbsence(); afficherAuto($("auto").checked);
@@ -1404,7 +1440,7 @@ async function chargerReglages() {
   progs = lireProgrammes(lus);
   appliquerOptionsAuto(lus);
   // une absence terminée compte comme « pas d'absence » (évite un faux « modifié »)
-  if (!absenceEnCours()) initial.ABSENCE_FIN = "-";
+  if (!absenceEnCours()) initial.ABSENCE_FIN = initial.ABSENCE_HEURE = "-";
   majAbsence(); dessinerProgs(); afficherAuto($("auto").checked);
 }
 
@@ -1584,7 +1620,7 @@ function afficherAuto(actif) {
   let t = "Désactivé : le poêle ne s'allume plus tout seul";
   if (actif) {
     const enc = progEnCours(), suiv = prochainProg();
-    t = absenceEnCours() ? "Mode absence : seul le hors-gel est surveillé"
+    t = absenceEnCours() ? (heureOk(initial.ABSENCE_HEURE) ? "Mode absence : hors-gel, puis chauffe avant ton retour" : "Mode absence : seul le hors-gel est surveillé")
       : enc ? `« ${enc.nom} » en cours jusqu'à ${hLib(enc.fin)} (${fmt(enc.min)}–${fmt(enc.max)} °C)`
       : suiv ? `Aucun programme en cours · prochain : « ${suiv.p.nom} » ${suiv.quand}` : "Aucun programme actif";
   }
@@ -1602,10 +1638,9 @@ function majCible() {
   if (abs) { $("cibleLib").textContent = "Hors-gel"; $("consigne").textContent = `${fmt(vals.hg)} °C min.`; }
   else if (p) { $("cibleLib").textContent = "Plage visée"; $("consigne").textContent = `${fmt(p.min)} → ${fmt(p.max)} °C`; }
   else { $("cibleLib").textContent = "Consigne"; $("consigne").textContent = `${fmt(e.consigne)} °C`; }
-  const lib = v => new Date(v + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
   const marche = e.eteint === false;
   const ligne = !auto ? ["⏸️", "Mode automatique désactivé", "Le poêle ne s'allume plus tout seul"]
-    : abs ? ["🧳", `Mode absence jusqu'au ${lib(initial.ABSENCE_FIN)}`, `Hors-gel : s'allume sous ${fmt(vals.hg)} °C`]
+    : abs ? ["🧳", `Absence, retour ${retourLib(initial, "short")}`, `Hors-gel : s'allume sous ${fmt(vals.hg)} °C${heureOk(initial.ABSENCE_HEURE) ? ", puis chauffe avant ton retour" : ""}`]
     : enc ? ["⏱️", `Programme ${enc.nom} jusqu'à ${hLib(enc.fin)}`, marche ? `Coupe au-dessus de ${fmt(enc.max)} °C` : `S'allume si le salon passe sous ${fmt(enc.min)} °C`]
     : suiv ? ["📅", `Prochain programme ${suiv.quand}`, `${suiv.p.nom} · s'allume sous ${fmt(suiv.p.min)} °C`]
     : null;
@@ -1676,6 +1711,8 @@ function libEvenement(e) {
     const p = progA(e.horodatage);
     return { titre: "Éteint : il fait assez chaud", sous: [`salon à ${m[1]} °C, au-dessus de ${m[2]} °C`, p ? `programme ${p.nom}` : ""] };
   }
+  if ((m = t.match(/^Allumage automatique \(retour d'absence à (.+), ([\d,.]+) °C → ([\d,.]+) °C\)$/))) return { titre: "Allumé pour ton retour d'absence", sous: [`retour prévu à ${m[1]}`, `salon à ${m[2]} °C, vise ${m[3]} °C`] };
+  if (/^Extinction automatique \(retour d'absence, /.test(t)) return { titre: "Éteint : chauffe du retour d'absence terminée", sous: [salon] };
   if ((m = t.match(/^(Allumage|Extinction) en mode absence \((.+)\)$/))) return { titre: m[1] === "Allumage" ? "Allumé pour le hors-gel" : "Éteint : hors-gel atteint", sous: [m[2]] };
   if (t === "Allumage manuel") return { titre: `Allumé ${par || "à la main"}`, sous: [salon] };
   if (t === "Extinction manuelle") return { titre: `Éteint ${par || "à la main"}`, sous: [salon] };
@@ -1995,7 +2032,8 @@ document.addEventListener("click", async e => {
 }, true);
 ameliorerChamp($("progDebut"), { titre: "Début du programme", pas: 5 });
 ameliorerChamp($("progFin"), { titre: "Fin du programme", pas: 5 });
-ameliorerChamp($("absFin"), { titre: "Absent jusqu'au (inclus)", vide: "Choisir une date" });
+ameliorerChamp($("absFin"), { titre: "Date de retour", vide: "Choisir une date" });
+ameliorerChamp($("absHeure"), { titre: "Heure de retour", vide: "Choisir une heure", pas: 5, defaut: () => "18:00" });
 
 /* ---------- Minuterie : allumage en dehors de la plage du mode automatique ---------- */
 let minuterie = {};
@@ -2014,7 +2052,12 @@ const heureParisNow = () => new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe
 const hhmm = d => d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h");
 const dureeLib = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? " " + String(m % 60).padStart(2, "0") : ""}`;
 const plagesLib = () => progsDuJour().map(p => `${hLib(p.debut)} – ${hLib(p.fin)}`).join(", ");
-const absenceEnCours = () => { const r = initial.HEURE_DEBUT ? initial : DEFAUTS; return /^\d{4}-\d\d-\d\d$/.test(r.ABSENCE_FIN || "") && r.ABSENCE_FIN >= new Date().toISOString().slice(0, 10); };
+const isoParis = () => new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+/** Même règle que le relais (absenceActive) : jusqu'à l'heure de retour, ou jusqu'à minuit compris sans heure */
+const absenceEnCours = () => {
+  const r = initial.HEURE_DEBUT ? initial : DEFAUTS, auj = isoParis();
+  return /^\d{4}-\d\d-\d\d$/.test(r.ABSENCE_FIN || "") && (auj < r.ABSENCE_FIN || (auj === r.ABSENCE_FIN && (!heureOk(r.ABSENCE_HEURE) || heureParisNow() < r.ABSENCE_HEURE)));
+};
 function horsPlage() { return absenceEnCours() || !progEnCours(); }
 setInterval(() => afficherAuto($("auto").checked), 60000);
 function afficherMinuterie(m) {
