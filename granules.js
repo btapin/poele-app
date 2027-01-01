@@ -341,10 +341,10 @@ function prevoirVide(e) {
   }
   return { quand: null, tmin: Math.min(...temps), tmax: Math.max(...temps) };
 }
-function quandLib(ms) {       // jour nommé plutôt que « demain », ambigu passé minuit
+function quandLib(ms, jour = "long") {       // jour nommé plutôt que « demain », ambigu passé minuit
   const d = new Date(Math.round(ms / 18e5) * 18e5), j = iso(d), auj = aujourdhui();
   const h = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":", "h").replace("h00", "h");
-  return j === auj ? `vers ${h}` : `${d.toLocaleDateString("fr-FR", { weekday: "long" })} vers ${h}`;
+  return j === auj ? `vers ${h}` : `${d.toLocaleDateString("fr-FR", { weekday: jour })} vers ${h}`;
 }
 
 /** Jauge du réservoir (utilisée dans Granulés et sur l'écran Poêle) : version compacte, détail au toucher */
@@ -354,7 +354,7 @@ function htmlReservoir(theme = "g") {
   const restant = e.autonomie !== null && e.heures !== null ? Math.max(0, e.autonomie - e.heures) : null;
   const resume = e.autonomie === null ? "Autonomie en cours d'apprentissage"
     : e.depasse ? `Dépassé de ${duree(Math.round(e.depasse * 60))}`
-    : restant !== null ? `${duree(Math.round(restant * 60))} restantes${(pv => pv && pv.quand ? ` · vide ${quandLib(pv.quand)}` : "")(prevoirVide(e))}` : "Jamais rempli";
+    : restant !== null ? `${duree(Math.round(restant * 60))}${(pv => pv && pv.quand ? ` · vide ${quandLib(pv.quand, "short")}` : " restantes")(prevoirVide(e))}` : "Jamais rempli";
   return `<div class="gres ${theme}">
     <div class="gres-cuve"><i style="height:${e.depasse ? 8 : pct ?? 0}%;background:${coul}"></i><span>${pct === null || e.depasse ? "?" : pct + "%"}</span></div>
     <button class="gres-txt" data-gresdetail="1"><b>Réservoir${seuilCoupure().seuil ? ` <span class="gres-seuil">${seuilCoupure().seuil} %</span>` : ""}</b>
@@ -1313,10 +1313,10 @@ function arrangerStats(html, kpi) {
     if (p.masques.has(k)) { masques++; continue; }
     b.classList.add("gstat");
     if (p.replies.has(k)) {
-      h += `<section class="gcarte gstat replie" data-stat="${k}"><button class="gstat-ouvrir" type="button" data-gplier="${k}" aria-expanded="false"><b>${esc(TITRE_STAT[k])}</b><span aria-hidden="true">⌄</span></button></section>`;
+      h += `<section class="gcarte gstat replie" data-stat="${k}"><button class="gstat-ouvrir" type="button" data-gplier="${k}" aria-expanded="false"><b>${esc(TITRE_STAT[k])}</b><span class="chev" aria-hidden="true"></span></button></section>`;
       continue;
     }
-    b.insertAdjacentHTML("afterbegin", `<button class="gbtn-ic gplier" type="button" data-gplier="${k}" aria-expanded="true" aria-label="Replier « ${esc(TITRE_STAT[k])} »">⌃</button>`);
+    b.insertAdjacentHTML("afterbegin", `<button class="gbtn-ic gplier" type="button" data-gplier="${k}" aria-expanded="true" aria-label="Replier « ${esc(TITRE_STAT[k])} »"><span class="chev haut" aria-hidden="true"></span></button>`);
     h += b.outerHTML;
   }
   if (masques) h += `<button class="gstats-masques" type="button" data-gstatsedit="1">${masques} bloc${masques > 1 ? "s" : ""} masqué${masques > 1 ? "s" : ""} · Modifier</button>`;
