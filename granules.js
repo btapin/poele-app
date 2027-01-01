@@ -341,10 +341,10 @@ function prevoirVide(e) {
   }
   return { quand: null, tmin: Math.min(...temps), tmax: Math.max(...temps) };
 }
-function quandLib(ms) {       // jour nommé plutôt que « demain », ambigu passé minuit
+function quandLib(ms, jour = "long") {       // jour nommé plutôt que « demain », ambigu passé minuit
   const d = new Date(Math.round(ms / 18e5) * 18e5), j = iso(d), auj = aujourdhui();
   const h = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":", "h").replace("h00", "h");
-  return j === auj ? `vers ${h}` : `${d.toLocaleDateString("fr-FR", { weekday: "long" })} vers ${h}`;
+  return j === auj ? `vers ${h}` : `${d.toLocaleDateString("fr-FR", { weekday: jour })} vers ${h}`;
 }
 
 /** Jauge du réservoir (utilisée dans Granulés et sur l'écran Poêle) : version compacte, détail au toucher */
@@ -354,7 +354,7 @@ function htmlReservoir(theme = "g") {
   const restant = e.autonomie !== null && e.heures !== null ? Math.max(0, e.autonomie - e.heures) : null;
   const resume = e.autonomie === null ? "Autonomie en cours d'apprentissage"
     : e.depasse ? `Dépassé de ${duree(Math.round(e.depasse * 60))}`
-    : restant !== null ? `${duree(Math.round(restant * 60))} restantes${(pv => pv && pv.quand ? ` · vide ${quandLib(pv.quand)}` : "")(prevoirVide(e))}` : "Jamais rempli";
+    : restant !== null ? `${duree(Math.round(restant * 60))}${(pv => pv && pv.quand ? ` · vide ${quandLib(pv.quand, "short")}` : " restantes")(prevoirVide(e))}` : "Jamais rempli";
   return `<div class="gres ${theme}">
     <div class="gres-cuve"><i style="height:${e.depasse ? 8 : pct ?? 0}%;background:${coul}"></i><span>${pct === null || e.depasse ? "?" : pct + "%"}</span></div>
     <button class="gres-txt" data-gresdetail="1"><b>Réservoir${seuilCoupure().seuil ? ` <span class="gres-seuil">${seuilCoupure().seuil} %</span>` : ""}</b>
@@ -829,11 +829,11 @@ function vueTableau() {
       <div class="gligne2 gpetit"><span>${Math.round(pct)} % rempli</span><span>Capacité : ${cap} sacs</span></div>
     </button>
     <div class="gtuiles">
-      <button class="gtuile violet" data-gdetail="meteo">${ic("🌡️", "violet")}<div><b class="gmoy">${t !== undefined && t !== null ? `${Math.round(t)} °C` : "--"}</b><div class="gpetit">${esc(ressenti(t))}${t !== undefined && t !== null ? " · " : ""}📍 ${esc(ville().nom)}</div></div></button>
+      <button class="gtuile violet" data-gdetail="meteo">${ic("🌡️", "violet")}<div><b class="gmoy">${t !== undefined && t !== null ? `${Math.round(t)} °C` : "--"}</b><div class="gpetit">${esc(ressenti(t))}${t !== undefined && t !== null ? " · " : ""}📍&nbsp;${esc(ville().nom)}</div></div></button>
       <button class="gtuile bleu" data-gdetail="achats">${ic("🛒", "bleu")}<span class="gtit">Achetés</span><div><b>${nb(somme(achats))}</b> <small>sacs</small></div></button>
       <button class="gtuile orange" data-gdetail="brules">${ic("🔥", "orange")}<span class="gtit">Brûlés${etat.poele !== "tous" ? ` · ${esc(courtPoele(etat.poele))}` : ""}</span><div><b>${nb(somme(brul))}</b> <small>sacs</small></div></button>
       <button class="gtuile cyan" data-gdetail="depenses">${ic("💶", "cyan")}<span class="gtit">Dépenses totales</span><div><b>${euros(somme(achats, prixAchat))}</b></div></button>
-      <button class="gtuile ambre" data-gdetail="moyenne">${ic("📈", "ambre")}<span class="gtit">Moyenne ${libMoy}</span><div><b>${nb(moy.kg)}</b> <small>kg/j</small></div></button>`;
+      <button class="gtuile ambre large" data-gdetail="moyenne">${ic("📈", "ambre")}<span class="gtit">Moyenne ${libMoy}</span><div><b>${nb(moy.kg)}</b> <small>kg/j</small></div></button>`;
   if (etat.poele !== "cuisine") h += `<div data-bloc="reservoir">${htmlReservoir("g")}</div>`;
   if (avecChauffe()) {
     const m7 = minutesChauffe(ajouterJours(aujourdhui(), -6), aujourdhui()), mj = minutesChauffe(aujourdhui(), aujourdhui());
@@ -1046,7 +1046,7 @@ function vueStats() {
   const acS = D.achats.filter(a => anneeSaison(a.date) === sel);
   const mois = moisSaison(sel), couts = coutsBrulages();
   const premierMois = (a, m) => `${a}-${pad(m)}`;
-  let h = `<div class="gpilule"><span>📅</span><select id="gSaisonStats" data-titre="Saison">${saisons.slice().reverse().map(a => `<option value="${a}" ${a === sel ? "selected" : ""}>Saison ${a === saisonCourante() ? "courante" : nomSaison(a)} : ${MOIS[R().saisonDebut - 1]} ${a} - ${MOIS[R().saisonFin - 1]} ${a + 1}</option>`).join("")}</select></div>`;
+  let h = `<div class="gpilule"><span>📅</span><select id="gSaisonStats" data-titre="Saison">${saisons.slice().reverse().map(a => `<option value="${a}" ${a === sel ? "selected" : ""}>${a === saisonCourante() ? "" : "Saison "}${nomSaison(a)}${a === saisonCourante() ? " · en cours" : ""}</option>`).join("")}</select></div>`;
 
   // 1. Mois par mois, comparé à la saison précédente, avec la température
   const sacs = etat.statMois === "sacs";
@@ -1125,9 +1125,9 @@ function vueStats() {
       + (c.mc !== null ? ` · ⏱️ ${duree(c.mc)} de chauffe${c.sacs && c.mc ? ` (${nb(c.mc / 60 / c.sacs)} h par sac)` : ""}` : "")
       + (c.l.length ? "<br>" + c.l.map(b => `${dateCourte(b.date)} · ${esc(courtPoele(b.poele))} · ${esc(b.marque)} : ${nb(b.sacs)}`).join("<br>") : "");
   }));
-  h += `<section data-stat="intensite" class="gcarte" data-bloc="intensite"><div class="gtete">${ic(modeChauffe ? "⏱️" : "📊", modeChauffe ? "vert" : "orange")}<div><b>Intensité ${modeChauffe ? "de chauffe" : "de consommation"}</b><div class="gpetit">${modeChauffe ? "Heures de chauffe du salon, par semaine" : "Sacs brûlés, par semaine"}</div></div>
-    <div class="gechelle">Moins<i style="background:var(--gcase)"></i>${RAMPE.map(c => `<i style="background:${c}"></i>`).join("")}Plus</div></div>
+  h += `<section data-stat="intensite" class="gcarte" data-bloc="intensite"><div class="gtete">${ic(modeChauffe ? "⏱️" : "📊", modeChauffe ? "vert" : "orange")}<div><b>Intensité ${modeChauffe ? "de chauffe" : "de consommation"}</b><div class="gpetit">${modeChauffe ? "Heures de chauffe du salon, par semaine" : "Sacs brûlés, par semaine"}</div></div></div>
     ${avecChauffe() ? `<div class="gseg petit" style="margin:12px 0 0">${[["sacs", "🔥 Sacs brûlés"], ["chauffe", "⏱️ Temps de chauffe"]].map(([id, l]) => `<button data-gheat="${id}" class="${(modeChauffe ? "chauffe" : "sacs") === id ? "sel" + (id === "chauffe" ? " vert" : "") : ""}">${l}</button>`).join("")}</div>` : ""}
+    <div class="gechelle">Moins<i style="background:var(--gcase)"></i>${RAMPE.map(c => `<i style="background:${c}"></i>`).join("")}Plus</div>
     <div class="gheat" style="grid-template-columns:repeat(${mois.length},1fr)">
     ${mois.map(({ a, m }) => `<div class="gh-t">${MOIS_COURT[m - 1]} '${String(a).slice(2)}</div>`).join("")}
     ${tranches.map((_, ti) => cases.map((col, mi) => {
@@ -1313,10 +1313,10 @@ function arrangerStats(html, kpi) {
     if (p.masques.has(k)) { masques++; continue; }
     b.classList.add("gstat");
     if (p.replies.has(k)) {
-      h += `<section class="gcarte gstat replie" data-stat="${k}"><button class="gstat-ouvrir" type="button" data-gplier="${k}" aria-expanded="false"><b>${esc(TITRE_STAT[k])}</b><span aria-hidden="true">⌄</span></button></section>`;
+      h += `<section class="gcarte gstat replie" data-stat="${k}"><button class="gstat-ouvrir" type="button" data-gplier="${k}" aria-expanded="false"><b>${esc(TITRE_STAT[k])}</b><span class="chev" aria-hidden="true"></span></button></section>`;
       continue;
     }
-    b.insertAdjacentHTML("afterbegin", `<button class="gbtn-ic gplier" type="button" data-gplier="${k}" aria-expanded="true" aria-label="Replier « ${esc(TITRE_STAT[k])} »">⌃</button>`);
+    b.insertAdjacentHTML("afterbegin", `<button class="gbtn-ic gplier" type="button" data-gplier="${k}" aria-expanded="true" aria-label="Replier « ${esc(TITRE_STAT[k])} »"><span class="chev haut" aria-hidden="true"></span></button>`);
     h += b.outerHTML;
   }
   if (masques) h += `<button class="gstats-masques" type="button" data-gstatsedit="1">${masques} bloc${masques > 1 ? "s" : ""} masqué${masques > 1 ? "s" : ""} · Modifier</button>`;
@@ -1497,6 +1497,7 @@ function ouvrirFeuille(html, init, style = "bas") {
   d.querySelectorAll("[data-gfermer]").forEach(b => b.addEventListener("click", e => { e.preventDefault(); d.close(); }));
   document.documentElement.classList.add("bloque");
   if (!d.open) d.showModal();
+  d.scrollTop = 0;   // toujours ouverte en haut, même quand le premier bouton est tout en bas
   // Dates : calendrier maison aux couleurs de l'onglet Granulés
   if (window.ameliorerChamp) d.querySelectorAll('input[type="date"]').forEach(i => ameliorerChamp(i, { theme: "g", titre: "Date" }));
   if (init) init(d);
